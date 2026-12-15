@@ -33,8 +33,11 @@ graph TD
         Codex["Codex (app-server / CLI)"]
         OpenCode["OpenCode (ACP / Local Service)"]
         Antigravity["Antigravity (ACP)"]
+        DeepSeekHarness["DeepSeek Harness (Built-in ACP)"]
         ClaudeCode["Claude Code (CLI Stream)"]
+        Qoder["Qoder / Qoder CN (CLI / Worker Stream)"]
         KimiCode["Kimi Code (Local Service)"]
+        Custom["Custom Agents (ACP / CLI)"]
     end
 
     Main -->|Launches| Host
@@ -103,11 +106,16 @@ SuperCoder supports diverse agent runtimes through an extensible provider ladder
 
 | Agent | Integration Mechanism | Concurrency / Capabilities |
 | :--- | :--- | :--- |
-| **Codex** | app-server JSON-RPC / CLI fallback | Native streaming, tool approvals, read/write sandboxing |
-| **OpenCode** | Agent Control Protocol (ACP) | Task dispatching, model inspection, execution monitoring |
-| **Antigravity** | ACP protocol | Native model discovery, structured delegation |
-| **Claude Code** | CLI streaming pipe | Read-only planning mode, interactive approval hooks |
+| **Codex** | app-server JSON-RPC / CLI fallback | Native streaming, tool approvals, read/write/worktree/Docker sandboxing |
+| **OpenCode** | Agent Control Protocol (ACP) / Desktop HTTP | Task dispatching, model inspection, execution monitoring |
+| **Antigravity** | ACP protocol (`agy acp`) | Native model discovery, structured delegation |
+| **DeepSeek Harness** | Built-in ACP worker (`ELECTRON_RUN_AS_NODE`) | Native & custom model profiles, tool permissions, sandboxing |
+| **Claude Code** | CLI stream-json pipe | Read-only planning mode, session resume, Superagent MCP bridge |
+| **Qoder / Qoder CN** | CLI stream-json / Launcher desktop worker | Launcher (`state.ini`) & standalone CLI discovery, read-only tool scoping, session resume, Superagent MCP bridge |
 | **Kimi Code** | Local HTTP service | Background worker lifecycle, automated local service startup |
+| **Custom Agents** | User-defined ACP or stdio CLI | Configurable binary/args, per-agent sandbox & worktree isolation |
+
+In addition to built-in LLM model orchestration, any ready external agent can be designated as the **Superagent**, connecting back into SuperCoder's ToolRegistry through an ephemeral loopback HTTP MCP bridge (`SuperagentMcpBridge`) with per-turn bearer authentication and recursion prevention.
 
 ### Task Dispatching & Safety
 

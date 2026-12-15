@@ -173,43 +173,50 @@ export function McpPanel(): JSX.Element {
               <span>{t("mcp.target")}</span>
               <input value={draft.target} onChange={(event) => setDraft({ ...draft, target: event.target.value })} />
             </label>
-            <div className={styles.field}>
-              <span>{t("mcp.networkMode")}</span>
-              <Select
-                value={draft.networkMode}
-                ariaLabel={t("mcp.networkMode")}
-                options={
-                  draft.transport === "http"
-                    ? [
-                        { value: "inherit", label: t("agent.netInherit") },
-                        { value: "offline", label: t("agent.netOffline") },
-                      ]
-                    : [
-                        { value: "inherit", label: t("agent.netInherit") },
-                        { value: "direct", label: t("agent.netDirect") },
-                        { value: "proxy", label: t("agent.netProxy") },
-                        { value: "offline", label: t("agent.netOffline") },
-                      ]
-                }
-                onChange={(next) => setDraft({ ...draft, networkMode: next as NetworkMode })}
-              />
-            </div>
-            {draft.transport === "stdio" && draft.networkMode === "proxy" ? (
-              <label className={styles.field}>
-                <span>{t("mcp.proxyUrl")}</span>
-                <input
-                  value={draft.proxyUrl}
-                  placeholder={t("agent.proxyUrlPlaceholder")}
-                  onChange={(event) => setDraft({ ...draft, proxyUrl: event.target.value })}
-                />
+            {draft.transport === "stdio" ? (
+              <label className={`${styles.field} ${styles.wide}`}>
+                <span>{t("mcp.args")}</span>
+                <input value={draft.args} onChange={(event) => setDraft({ ...draft, args: event.target.value })} />
               </label>
             ) : null}
-            {draft.transport === "stdio" ? (
-              <>
-                <label className={`${styles.field} ${styles.wide}`}>
-                  <span>{t("mcp.args")}</span>
-                  <input value={draft.args} onChange={(event) => setDraft({ ...draft, args: event.target.value })} />
+          </div>
+          <details className={styles.details}>
+            <summary className={styles.detailsSummary}>
+              {t("mcp.advanced")}
+            </summary>
+            <div className={`${styles.grid} ${styles.detailsBody}`}>
+              <div className={styles.field}>
+                <span>{t("mcp.networkMode")}</span>
+                <Select
+                  value={draft.networkMode}
+                  ariaLabel={t("mcp.networkMode")}
+                  options={
+                    draft.transport === "http"
+                      ? [
+                          { value: "inherit", label: t("agent.netInherit") },
+                          { value: "offline", label: t("agent.netOffline") },
+                        ]
+                      : [
+                          { value: "inherit", label: t("agent.netInherit") },
+                          { value: "direct", label: t("agent.netDirect") },
+                          { value: "proxy", label: t("agent.netProxy") },
+                          { value: "offline", label: t("agent.netOffline") },
+                        ]
+                  }
+                  onChange={(next) => setDraft({ ...draft, networkMode: next as NetworkMode })}
+                />
+              </div>
+              {draft.transport === "stdio" && draft.networkMode === "proxy" ? (
+                <label className={styles.field}>
+                  <span>{t("mcp.proxyUrl")}</span>
+                  <input
+                    value={draft.proxyUrl}
+                    placeholder={t("agent.proxyUrlPlaceholder")}
+                    onChange={(event) => setDraft({ ...draft, proxyUrl: event.target.value })}
+                  />
                 </label>
+              ) : null}
+              {draft.transport === "stdio" ? (
                 <label className={`${styles.field} ${styles.wide}`}>
                   <span>{t("mcp.envVars")}</span>
                   <textarea
@@ -219,9 +226,9 @@ export function McpPanel(): JSX.Element {
                     onChange={(event) => setDraft({ ...draft, envText: event.target.value })}
                   />
                 </label>
-              </>
-            ) : null}
-          </div>
+              ) : null}
+            </div>
+          </details>
           {formError !== null ? <p className={styles.warn}>{formError}</p> : null}
           <div className={styles.formActions}>
             <button type="button" className={styles.primary} disabled={!canSave} onClick={add}>
@@ -231,7 +238,7 @@ export function McpPanel(): JSX.Element {
         </div>
       ) : (
         <div>
-          <button type="button" onClick={() => setAdding(true)}>＋ {t("mcp.add")}</button>
+          <button type="button" className={styles.secondary} onClick={() => setAdding(true)}>＋ {t("mcp.add")}</button>
         </div>
       )}
     </div>

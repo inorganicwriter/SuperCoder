@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { ProviderStatus } from "../../../shared/domain/provider.js";
 import {
-  AGENT_ALLOWLIST_PRESETS,
   AgentSandboxProfileSchema,
   DEFAULT_AGENT_SANDBOX_PROFILE,
   ENV_KEY_PATTERN,
@@ -107,14 +106,6 @@ function toDraft(profile: AgentSandboxProfile): DraftState {
   };
 }
 
-function defaultTestUrl(agentId: string): string {
-  if (agentId === "codex") return "https://api.openai.com";
-  if (agentId === "claude-code") return "https://api.anthropic.com";
-  if (agentId === "deepseek-harness") return "https://api.deepseek.com";
-  if (agentId === "kimi-code") return "https://api.moonshot.cn";
-  return "https://example.com";
-}
-
 function buildProfileFromDraft(
   draft: DraftState,
   removedSecrets: readonly string[],
@@ -214,7 +205,6 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
   const capabilities = agent.sandboxCapabilities ?? { env: true, network: true, worktree: true, docker: false };
   const processUnsupported = !capabilities.network && !capabilities.env;
   const dockerAvailable = capabilities.docker === true;
-  const presetDomains = AGENT_ALLOWLIST_PRESETS[agent.id];
 
   const [scope, setScope] = useState<"global" | "workspace">(() =>
     activeWorkspaceId === "" ? "global" : savedScope,
@@ -224,7 +214,7 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
   const [saving, setSaving] = useState(false);
   const [savedFlag, setSavedFlag] = useState(false);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [testUrl, setTestUrl] = useState<string>(() => defaultTestUrl(agent.id));
+  const [testUrl, setTestUrl] = useState<string>("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<SandboxTestResult | null>(null);
 
@@ -395,179 +385,8 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
         </label>
       ) : null}
 
-      {!processUnsupported && draft.mode !== "offline" ? (
-        <div className={styles.fields}>
-          <label className={styles.field}>
-            <span>{t("agent.noProxy")}</span>
-            <input
-              type="text"
-              className={styles.input}
-              value={draft.noProxyText}
-              placeholder={t("agent.noProxyPlaceholder")}
-              onChange={(event) => {
-                setSavedFlag(false);
-                setDraft((prev) => ({ ...prev, noProxyText: event.target.value }));
-              }}
-            />
-          </label>
-          <label className={styles.field}>
-            <span>{t("agent.caCertPath")}</span>
-            <input
-              type="text"
-              className={styles.input}
-              value={draft.caCertPath}
-              placeholder={t("agent.caCertPlaceholder")}
-              onChange={(event) => {
-                setSavedFlag(false);
-                setDraft((prev) => ({ ...prev, caCertPath: event.target.value }));
-              }}
-            />
-          </label>
-        </div>
-      ) : null}
-
       {!processUnsupported ? (
         <>
-          <div className={styles.fields}>
-            <label className={styles.field}>
-              <span className={styles.fieldHead}>
-                {t("agent.allowlist")}
-                {presetDomains !== undefined ? (
-                  <button
-                    type="button"
-                    className={styles.link}
-                    onClick={() => {
-                      setSavedFlag(false);
-                      const merged = [...new Set([...splitList(draft.allowlistText), ...presetDomains])];
-                      setDraft((prev) => ({ ...prev, allowlistText: merged.join(", ") }));
-                    }}
-                  >
-                    {t("agent.allowlistPreset")}
-                  </button>
-                ) : null}
-              </span>
-              <input
-                type="text"
-                className={styles.input}
-                value={draft.allowlistText}
-                placeholder={t("agent.allowlistPlaceholder")}
-                onChange={(event) => {
-                  setSavedFlag(false);
-                  setDraft((prev) => ({ ...prev, allowlistText: event.target.value }));
-                }}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>{t("agent.denylist")}</span>
-              <input
-                type="text"
-                className={styles.input}
-                value={draft.denylistText}
-                placeholder={t("agent.denylistPlaceholder")}
-                onChange={(event) => {
-                  setSavedFlag(false);
-                  setDraft((prev) => ({ ...prev, denylistText: event.target.value }));
-                }}
-              />
-            </label>
-          </div>
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.auditOutbound}
-              disabled={draft.mode === "offline"}
-              onChange={(event) => {
-                setSavedFlag(false);
-                setDraft((prev) => ({ ...prev, auditOutbound: event.target.checked }));
-              }}
-            />
-            <span>{t("agent.auditOutbound")}</span>
-          </label>
-
-          <label className={styles.field}>
-            <span>{t("agent.envVars")}</span>
-            <textarea
-              className={styles.textarea}
-              rows={3}
-              value={draft.envText}
-              placeholder={t("agent.envVarsPlaceholder")}
-              onChange={(event) => {
-                setSavedFlag(false);
-                setDraft((prev) => ({ ...prev, envText: event.target.value }));
-              }}
-            />
-            <span className={styles.hint}>{t("agent.envVarsHint")}</span>
-          </label>
-
-          {draft.secretKeys.length > 0 ? (
-            <div className={styles.field}>
-              <span>{t("agent.envSecrets")}</span>
-              <div className={styles.chipRow}>
-                {draft.secretKeys.map((key) => (
-                  <span key={key} className={styles.secretChip}>
-                    <code>{key}</code>
-                    <button
-                      type="button"
-                      className={styles.chipRemove}
-                      aria-label={`${t("action.remove")} ${key}`}
-                      onClick={() => {
-                        setSavedFlag(false);
-                        setRemovedSecrets((prev) => (prev.includes(key) ? prev : [...prev, key]));
-                        setDraft((prev) => ({
-                          ...prev,
-                          secretKeys: prev.secretKeys.filter((item) => item !== key),
-                        }));
-                      }}
-                    >
-                      ×
-                    </button>
-                  </span>
-                ))}
-              </div>
-            </div>
-          ) : null}
-
-          <div className={styles.fields}>
-            <label className={styles.field}>
-              <span>{t("agent.envUnset")}</span>
-              <input
-                type="text"
-                className={styles.input}
-                value={draft.unsetText}
-                placeholder={t("agent.envUnsetPlaceholder")}
-                onChange={(event) => {
-                  setSavedFlag(false);
-                  setDraft((prev) => ({ ...prev, unsetText: event.target.value }));
-                }}
-              />
-            </label>
-            <label className={styles.field}>
-              <span>{t("agent.envPath")}</span>
-              <input
-                type="text"
-                className={styles.input}
-                value={draft.prependPathText}
-                placeholder={t("agent.envPathPlaceholder")}
-                onChange={(event) => {
-                  setSavedFlag(false);
-                  setDraft((prev) => ({ ...prev, prependPathText: event.target.value }));
-                }}
-              />
-            </label>
-          </div>
-
-          <label className={styles.checkboxRow}>
-            <input
-              type="checkbox"
-              checked={draft.isolatedHome}
-              onChange={(event) => {
-                setSavedFlag(false);
-                setDraft((prev) => ({ ...prev, isolatedHome: event.target.checked }));
-              }}
-            />
-            <span>{t("agent.isolatedHome")}</span>
-          </label>
-
           <div className={styles.fields}>
             <div className={styles.field}>
               <span>{t("agent.backendLabel")}</span>
@@ -607,8 +426,6 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
               </div>
             ) : null}
           </div>
-
-          {!dockerAvailable ? <p className={styles.hint}>{t("agent.dockerUnavailable")}</p> : null}
 
           {draft.backendKind === "docker" ? (
             <>
@@ -684,15 +501,182 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
             </>
           ) : null}
 
+          <details className={styles.advancedDetails}>
+            <summary className={styles.advancedSummary}>{t("agent.sandboxAdvanced")}</summary>
+            <div className={styles.advancedBody}>
+              {draft.mode !== "offline" ? (
+                <div className={styles.fields}>
+                  <label className={styles.field}>
+                    <span>{t("agent.noProxy")}</span>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={draft.noProxyText}
+                      placeholder={t("agent.noProxyPlaceholder")}
+                      onChange={(event) => {
+                        setSavedFlag(false);
+                        setDraft((prev) => ({ ...prev, noProxyText: event.target.value }));
+                      }}
+                    />
+                  </label>
+                  <label className={styles.field}>
+                    <span>{t("agent.caCertPath")}</span>
+                    <input
+                      type="text"
+                      className={styles.input}
+                      value={draft.caCertPath}
+                      placeholder={t("agent.caCertPlaceholder")}
+                      onChange={(event) => {
+                        setSavedFlag(false);
+                        setDraft((prev) => ({ ...prev, caCertPath: event.target.value }));
+                      }}
+                    />
+                  </label>
+                </div>
+              ) : null}
+
+              <div className={styles.fields}>
+                <label className={styles.field}>
+                  <span>{t("agent.allowlist")}</span>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={draft.allowlistText}
+                    placeholder={t("agent.allowlistPlaceholder")}
+                    onChange={(event) => {
+                      setSavedFlag(false);
+                      setDraft((prev) => ({ ...prev, allowlistText: event.target.value }));
+                    }}
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t("agent.denylist")}</span>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={draft.denylistText}
+                    placeholder={t("agent.denylistPlaceholder")}
+                    onChange={(event) => {
+                      setSavedFlag(false);
+                      setDraft((prev) => ({ ...prev, denylistText: event.target.value }));
+                    }}
+                  />
+                </label>
+              </div>
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={draft.auditOutbound}
+                  disabled={draft.mode === "offline"}
+                  onChange={(event) => {
+                    setSavedFlag(false);
+                    setDraft((prev) => ({ ...prev, auditOutbound: event.target.checked }));
+                  }}
+                />
+                <span>{t("agent.auditOutbound")}</span>
+              </label>
+
+              <label className={styles.field}>
+                <span>{t("agent.envVars")}</span>
+                <textarea
+                  className={styles.textarea}
+                  rows={2}
+                  value={draft.envText}
+                  placeholder={t("agent.envVarsPlaceholder")}
+                  onChange={(event) => {
+                    setSavedFlag(false);
+                    setDraft((prev) => ({ ...prev, envText: event.target.value }));
+                  }}
+                />
+                <span className={styles.hint}>{t("agent.envVarsHint")}</span>
+              </label>
+
+              {draft.secretKeys.length > 0 ? (
+                <div className={styles.field}>
+                  <span>{t("agent.envSecrets")}</span>
+                  <div className={styles.chipRow}>
+                    {draft.secretKeys.map((key) => (
+                      <span key={key} className={styles.secretChip}>
+                        <code>{key}</code>
+                        <button
+                          type="button"
+                          className={styles.chipRemove}
+                          aria-label={`${t("action.remove")} ${key}`}
+                          onClick={() => {
+                            setSavedFlag(false);
+                            setRemovedSecrets((prev) => (prev.includes(key) ? prev : [...prev, key]));
+                            setDraft((prev) => ({
+                              ...prev,
+                              secretKeys: prev.secretKeys.filter((item) => item !== key),
+                            }));
+                          }}
+                        >
+                          ×
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className={styles.fields}>
+                <label className={styles.field}>
+                  <span>{t("agent.envUnset")}</span>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={draft.unsetText}
+                    placeholder={t("agent.envUnsetPlaceholder")}
+                    onChange={(event) => {
+                      setSavedFlag(false);
+                      setDraft((prev) => ({ ...prev, unsetText: event.target.value }));
+                    }}
+                  />
+                </label>
+                <label className={styles.field}>
+                  <span>{t("agent.envPath")}</span>
+                  <input
+                    type="text"
+                    className={styles.input}
+                    value={draft.prependPathText}
+                    placeholder={t("agent.envPathPlaceholder")}
+                    onChange={(event) => {
+                      setSavedFlag(false);
+                      setDraft((prev) => ({ ...prev, prependPathText: event.target.value }));
+                    }}
+                  />
+                </label>
+              </div>
+
+              <label className={styles.checkboxRow}>
+                <input
+                  type="checkbox"
+                  checked={draft.isolatedHome}
+                  onChange={(event) => {
+                    setSavedFlag(false);
+                    setDraft((prev) => ({ ...prev, isolatedHome: event.target.checked }));
+                  }}
+                />
+                <span>{t("agent.isolatedHome")}</span>
+              </label>
+            </div>
+          </details>
+
           <div className={styles.testRow}>
             <input
               type="text"
               className={styles.input}
               aria-label={t("agent.sandboxTestUrl")}
+              placeholder={t("agent.sandboxTestUrlPlaceholder")}
               value={testUrl}
               onChange={(event) => setTestUrl(event.target.value)}
             />
-            <button type="button" disabled={testing} onClick={() => void handleTest()}>
+            <button
+              type="button"
+              className={styles.secondaryBtn}
+              disabled={testing || testUrl.trim() === ""}
+              onClick={() => void handleTest()}
+            >
               {testing ? t("agent.sandboxTesting") : t("agent.sandboxTestBtn")}
             </button>
           </div>
@@ -705,10 +689,10 @@ export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }
       {localError !== null ? <p className={styles.testFail}>{localError}</p> : null}
 
       <div className={styles.sandboxActions}>
-        <button type="button" disabled={saving} onClick={() => void handleSave()}>
+        <button type="button" className={styles.primaryBtn} disabled={saving} onClick={() => void handleSave()}>
           {saving ? t("agent.sandboxSaving") : t("agent.sandboxSave")}
         </button>
-        <button type="button" disabled={saving} onClick={() => void handleReset()}>
+        <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={() => void handleReset()}>
           {t("agent.sandboxReset")}
         </button>
         {savedFlag ? <span className={styles.savedNote}>{t("agent.sandboxSaved")}</span> : null}

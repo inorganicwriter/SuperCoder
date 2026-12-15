@@ -117,12 +117,14 @@
 .secondary,
 .ghost {
   flex: none;
+  min-height: var(--sc-control-h);
   border: 1px solid transparent;
   border-radius: 8px;
-  padding: 5px 14px;
+  padding: 0 14px;
   font: inherit;
   font-size: 13px;
   line-height: 1.5;
+  white-space: nowrap;
   cursor: pointer;
 }
 

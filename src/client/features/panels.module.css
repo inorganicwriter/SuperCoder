@@ -35,10 +35,10 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--sc-space-1);
-  padding: var(--sc-space-2);
+  gap: 6px;
+  padding: 12px 14px;
   border: 1px solid var(--sc-border);
-  border-radius: var(--sc-radius);
+  border-radius: 12px;
   background: var(--sc-bg-raised);
 }
 
@@ -111,8 +111,13 @@
 
 .actions {
   display: flex;
-  gap: var(--sc-space-1);
+  gap: 8px;
   flex-wrap: wrap;
+}
+
+.actions button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .checkbox {
@@ -189,7 +194,9 @@
 }
 
 .primaryButton {
-  padding: 5px 14px;
+  flex: 0 0 auto;
+  min-height: var(--sc-control-h);
+  padding: 0 14px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: var(--sc-text);
@@ -197,12 +204,33 @@
   font: inherit;
   font-size: 13px;
   line-height: 1.5;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .primaryButton:disabled {
   cursor: not-allowed;
   opacity: 0.45;
+}
+
+.secondaryButton {
+  flex: 0 0 auto;
+  min-height: var(--sc-control-h);
+  padding: 0 14px;
+  border: 1px solid var(--sc-border);
+  border-radius: 8px;
+  background: var(--sc-bg-raised);
+  color: var(--sc-text);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.secondaryButton:hover:not(:disabled) {
+  border-color: var(--sc-border-strong);
+  background: var(--sc-bg-sunken);
 }
 
 .hint {

@@ -22,17 +22,17 @@ interface Draft {
   preset: string;
 }
 
-/** 常见供应商预设。品牌名用英文原名，与官方文档对得上。 */
+/** 常见供应商预设（只填协议类型与接口基址，不预填具体模型名）。 */
 const PRESETS = [
   { id: "", name: "Custom", kind: "openai-compatible", baseUrl: "" },
-  { id: "deepseek", name: "DeepSeek", kind: "deepseek", baseUrl: "https://api.deepseek.com", model: "deepseek-chat" },
-  { id: "openai", name: "OpenAI", kind: "openai-compatible", baseUrl: "https://api.openai.com/v1", model: "gpt-4o" },
-  { id: "anthropic", name: "Anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com", model: "claude-sonnet-4-5" },
-  { id: "google", name: "Google Gemini", kind: "openai-compatible", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", model: "gemini-2.5-pro" },
-  { id: "openrouter", name: "OpenRouter", kind: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1", model: "" },
-  { id: "moonshot", name: "Moonshot", kind: "openai-compatible", baseUrl: "https://api.moonshot.cn/v1", model: "kimi-k2" },
-  { id: "ollama", name: "Ollama (local)", kind: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1", model: "" },
-] as const satisfies ReadonlyArray<{ id: string; name: string; kind: ModelProfile["kind"]; baseUrl: string; model?: string }>;
+  { id: "deepseek", name: "DeepSeek", kind: "deepseek", baseUrl: "https://api.deepseek.com" },
+  { id: "openai", name: "OpenAI", kind: "openai-compatible", baseUrl: "https://api.openai.com/v1" },
+  { id: "anthropic", name: "Anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com" },
+  { id: "google", name: "Google Gemini", kind: "openai-compatible", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
+  { id: "openrouter", name: "OpenRouter", kind: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1" },
+  { id: "moonshot", name: "Moonshot", kind: "openai-compatible", baseUrl: "https://api.moonshot.cn/v1" },
+  { id: "ollama", name: "Ollama (local)", kind: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1" },
+] as const satisfies ReadonlyArray<{ id: string; name: string; kind: ModelProfile["kind"]; baseUrl: string }>;
 
 const EMPTY_DRAFT: Draft = { label: "", kind: "openai-compatible", baseUrl: "", model: "", key: "", preset: "" };
 
@@ -149,7 +149,7 @@ export function ModelPanel(): JSX.Element {
                     preset: preset.id,
                     kind: preset.kind,
                     baseUrl: preset.baseUrl,
-                    model: "model" in preset ? preset.model : "",
+                    model: "",
                     label: preset.id === "" ? "" : preset.name,
                   });
                 }}
@@ -161,7 +161,7 @@ export function ModelPanel(): JSX.Element {
             </label>
             <label className={`${styles.field} ${styles.wide}`}>
               <span>{t("model.baseUrl")}</span>
-              <input value={draft.baseUrl} placeholder="https://api.example.com/v1" onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} />
+              <input value={draft.baseUrl} placeholder="https://..." onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} />
             </label>
             <label className={styles.field}>
               <span>{t("model.name")}</span>
@@ -180,7 +180,7 @@ export function ModelPanel(): JSX.Element {
         </div>
       ) : (
         <div>
-          <button type="button" onClick={() => setAdding(true)}>＋ {t("model.add")}</button>
+          <button type="button" className={styles.secondary} onClick={() => setAdding(true)}>＋ {t("model.add")}</button>
         </div>
       )}
     </div>

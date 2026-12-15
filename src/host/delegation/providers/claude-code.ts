@@ -17,6 +17,7 @@ import type {
   DelegationRequest,
   DelegationResult,
   SafeDiagnostic,
+  SuperagentMcpEndpoint,
 } from "../../../shared/domain/delegation.js";
 import type {
   DelegationHandle,
@@ -27,6 +28,7 @@ import type {
   ProviderPage,
   ProviderSessionSummary,
 } from "../../../shared/domain/provider.js";
+import type { DockerRunSpec } from "../../boot/docker-runtime.js";
 import { runProcess, whichBinary, type RunResult } from "../../boot/exec.js";
 import { messageOf } from "../../boot/failure.js";
 import { buildDelegationPrompt } from "../prompt.js";
@@ -118,7 +120,7 @@ export class ClaudeCodeProvider implements DelegationProvider {
       args.push("--resume", request.resumeSessionId);
     }
     let mcpDir: string | undefined;
-    let dockerSpec =
+    let dockerSpec: DockerRunSpec | undefined =
       request.docker === undefined
         ? undefined
         : { ...request.docker, workspaceReadOnly: request.mode === "read-only" };
@@ -137,35 +139,10 @@ export class ClaudeCodeProvider implements DelegationProvider {
 
     try {
       if (request.superagentMcp !== undefined) {
-        mcpDir = mkdtempSync(join(tmpdir(), "supercoder-claude-mcp-"));
-        const mcpFile = join(mcpDir, "mcp-config.json");
-        writeFileSync(
-          mcpFile,
-          JSON.stringify({
-            mcpServers: {
-              [request.superagentMcp.name]: {
-                type: "http",
-                url: request.superagentMcp.url,
-                headers: {
-                  Authorization: `Bearer ${request.superagentMcp.bearerToken}`,
-                },
-              },
-            },
-          }),
-          { mode: 0o600 },
-        );
-        let mcpArg = mcpFile;
-        if (dockerSpec !== undefined) {
-          mcpArg = "/tmp/supercoder-mcp/mcp-config.json";
-          dockerSpec = {
-            ...dockerSpec,
-            extraMounts: [
-              ...dockerSpec.extraMounts,
-              { host: mcpDir, container: "/tmp/supercoder-mcp", readOnly: true },
-            ],
-          };
-        }
-        args.push("--mcp-config", mcpArg, "--allowedTools", `mcp__${request.superagentMcp.name}__*`);
+        const staged = stageSuperagentMcpConfig("supercoder-claude-mcp-", request.superagentMcp, dockerSpec);
+        mcpDir = staged.dir;
+        dockerSpec = staged.docker;
+        args.push("--mcp-config", staged.mcpArg, "--allowedTools", `mcp__${request.superagentMcp.name}__*`);
       }
       request.onEvent({ type: "phase", phase: "spawn" });
       emitDelivery("queued");
@@ -186,60 +163,14 @@ export class ClaudeCodeProvider implements DelegationProvider {
       stream.end();
       if (!submitted) emitDelivery("submitted");
 
-      if (request.signal.aborted) {
-        return { status: "unknown", observed: "Claude Code 已中断，无法确认工作区副作用", since: new Date().toISOString() };
-      }
-      if (result.overflowed) {
-        return {
-          status: "unknown",
-          observed: "Claude Code 输出超过上限，进程已被终止；无法确认工作区副作用",
-          since: new Date().toISOString(),
-        };
-      }
-      if (result.timedOut) {
-        return {
-          status: "unknown",
-          observed: `Claude Code 超时（${Math.round((this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS) / 1000)} 秒）后被终止，无法确认是否已改动工作区`,
-          since: new Date().toISOString(),
-        };
-      }
-
-      request.onEvent({ type: "phase", phase: "collect" });
-      emitDelivery("returned");
-
-      const parsed = parseClaudeOutput(result.stdout);
-      if (parsed === null) {
-        const detail = (result.stderr.trim() || result.stdout.trim()).slice(0, 200);
-        return {
-          status: "failed",
-          diagnostic: diagnostic("collect", "invalid-result", detail === "" ? "Claude Code 没有返回可解析的 JSON" : detail),
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      if (parsed.sessionId !== undefined) {
-        request.onEvent({ type: "session", sessionId: parsed.sessionId });
-      }
-      if (result.code !== 0 || parsed.isError) {
-        const detail = (parsed.result ?? (result.stderr.trim() || "")).slice(0, 200);
-        return {
-          status: "failed",
-          diagnostic: diagnostic("turn", classify(detail), detail),
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      if (parsed.result === undefined || parsed.result.trim() === "") {
-        return {
-          status: "failed",
-          diagnostic: diagnostic("collect", "invalid-result", "Claude Code 返回了空答案"),
-          durationMs: Date.now() - startedAt,
-        };
-      }
-      return {
-        status: "ok",
-        answer: parsed.result,
-        ...(parsed.sessionId === undefined ? {} : { sessionId: parsed.sessionId }),
-        durationMs: Date.now() - startedAt,
-      };
+      return collectStreamJsonResult({
+        agentName: "Claude Code",
+        result,
+        aborted: request.signal.aborted,
+        timeoutMs: this.deps.timeoutMs ?? DEFAULT_TIMEOUT_MS,
+        startedAt,
+        onEvent: request.onEvent,
+      });
     } catch (error) {
       const message = messageOf(error);
       if (request.signal.aborted) return { status: "aborted", durationMs: Date.now() - startedAt };
@@ -256,6 +187,123 @@ export class ClaudeCodeProvider implements DelegationProvider {
   async cancel(_handle: DelegationHandle): Promise<void> {
     // 单次调用：中断由 AbortSignal 触发的成组终止负责。
   }
+}
+
+export interface StagedMcpConfig {
+  readonly dir: string;
+  readonly mcpArg: string;
+  readonly docker: DockerRunSpec | undefined;
+}
+
+/** 为支持 `--mcp-config` 的 CLI 写入临时 MCP 配置文件，并在 Docker 模式下挂载为只读目录。 */
+export function stageSuperagentMcpConfig(
+  prefix: string,
+  superagentMcp: SuperagentMcpEndpoint,
+  dockerSpec: DockerRunSpec | undefined,
+): StagedMcpConfig {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  const mcpFile = join(dir, "mcp-config.json");
+  try {
+    writeFileSync(
+      mcpFile,
+      JSON.stringify({
+        mcpServers: {
+          [superagentMcp.name]: {
+            type: "http",
+            url: superagentMcp.url,
+            headers: {
+              Authorization: `Bearer ${superagentMcp.bearerToken}`,
+            },
+          },
+        },
+      }),
+      { mode: 0o600 },
+    );
+  } catch (error) {
+    rmSync(dir, { recursive: true, force: true });
+    throw error;
+  }
+  if (dockerSpec === undefined) return { dir, mcpArg: mcpFile, docker: undefined };
+  return {
+    dir,
+    mcpArg: "/tmp/supercoder-mcp/mcp-config.json",
+    docker: {
+      ...dockerSpec,
+      extraMounts: [
+        ...dockerSpec.extraMounts,
+        { host: dir, container: "/tmp/supercoder-mcp", readOnly: true },
+      ],
+    },
+  };
+}
+
+/** 将 stream-json CLI 子进程输出归一化为 DelegationResult。 */
+export function collectStreamJsonResult(params: {
+  readonly agentName: string;
+  readonly result: RunResult;
+  readonly aborted: boolean;
+  readonly timeoutMs: number;
+  readonly startedAt: number;
+  readonly onEvent: DelegationRequest["onEvent"];
+  readonly formatErrorDetail?: (rawDetail: string) => string;
+}): DelegationResult {
+  const { agentName, result, aborted, timeoutMs, startedAt, onEvent, formatErrorDetail } = params;
+  if (aborted) {
+    return { status: "unknown", observed: `${agentName} 已中断，无法确认工作区副作用`, since: new Date().toISOString() };
+  }
+  if (result.overflowed) {
+    return {
+      status: "unknown",
+      observed: `${agentName} 输出超过上限，进程已被终止；无法确认工作区副作用`,
+      since: new Date().toISOString(),
+    };
+  }
+  if (result.timedOut) {
+    return {
+      status: "unknown",
+      observed: `${agentName} 超时（${Math.round(timeoutMs / 1000)} 秒）后被终止，无法确认是否已改动工作区`,
+      since: new Date().toISOString(),
+    };
+  }
+
+  onEvent({ type: "phase", phase: "collect" });
+  onEvent({ type: "trace", summary: "delivery:returned" });
+
+  const parsed = parseClaudeOutput(result.stdout);
+  if (parsed === null) {
+    const detail = (result.stderr.trim() || result.stdout.trim()).slice(0, 200);
+    const formatted = formatErrorDetail ? formatErrorDetail(detail) : detail;
+    return {
+      status: "failed",
+      diagnostic: diagnostic("collect", "invalid-result", formatted === "" ? `${agentName} 没有返回可解析的 JSON` : formatted),
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  if (parsed.sessionId !== undefined) {
+    onEvent({ type: "session", sessionId: parsed.sessionId });
+  }
+  if (result.code !== 0 || parsed.isError) {
+    const rawDetail = (parsed.result ?? (result.stderr.trim() || "")).slice(0, 200);
+    const detail = formatErrorDetail ? formatErrorDetail(rawDetail) : rawDetail;
+    return {
+      status: "failed",
+      diagnostic: diagnostic("turn", classify(detail), detail),
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  if (parsed.result === undefined || parsed.result.trim() === "") {
+    return {
+      status: "failed",
+      diagnostic: diagnostic("collect", "invalid-result", `${agentName} 返回了空答案`),
+      durationMs: Date.now() - startedAt,
+    };
+  }
+  return {
+    status: "ok",
+    answer: parsed.result,
+    ...(parsed.sessionId === undefined ? {} : { sessionId: parsed.sessionId }),
+    durationMs: Date.now() - startedAt,
+  };
 }
 
 export interface ClaudeOutput {

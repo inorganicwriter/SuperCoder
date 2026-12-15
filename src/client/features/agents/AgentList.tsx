@@ -15,7 +15,7 @@ export function AgentRefreshButton(): JSX.Element {
   const store = useStore();
   const [refreshing, setRefreshing] = useState(false);
   return (
-    <button type="button" disabled={refreshing} onClick={() => {
+    <button type="button" className={styles.secondaryBtn} disabled={refreshing} onClick={() => {
       setRefreshing(true);
       void store.refreshAgents().finally(() => setRefreshing(false));
     }}>{refreshing ? t("agent.refreshing") : t("action.refresh")}</button>
@@ -29,13 +29,13 @@ export function AgentList(): JSX.Element {
   const [cleanupMsg, setCleanupMsg] = useState<string | null>(null);
   return (
     <section className={styles.section}>
-      <p className={styles.notes}>{t("agent.modelHint")} {t("agent.permissionHint")}</p>
       {state.agents.length === 0 ? <p className={styles.hint}>{t("agent.none")}</p> : (
         <ul className={styles.list}>{state.agents.map((agent) => <AgentRow key={agent.id} agent={agent} />)}</ul>
       )}
       <div className={styles.maintenanceBar}>
         <button
           type="button"
+          className={styles.secondaryBtn}
           disabled={cleaning}
           onClick={() => {
             setCleaning(true);
@@ -163,6 +163,8 @@ function AgentRow({ agent }: { agent: ProviderStatus }): JSX.Element {
         <div className={styles.maintenanceBar}>
           <button
             type="button"
+            className={isSuperagent ? styles.primaryBtn : styles.secondaryBtn}
+            title={t("agent.superagentHint")}
             onClick={() =>
               void store.setSuperagent(
                 isSuperagent ? { kind: "model" } : { kind: "agent", agentId: agent.id },
@@ -171,7 +173,6 @@ function AgentRow({ agent }: { agent: ProviderStatus }): JSX.Element {
           >
             {isSuperagent ? t("agent.unsetSuperagent") : t("agent.setSuperagent")}
           </button>
-          <span className={styles.hint}>{t("agent.superagentHint")}</span>
         </div>
         <AgentSandboxEditor agent={agent} />
         </>

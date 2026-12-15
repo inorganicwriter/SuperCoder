@@ -28,30 +28,44 @@
 .fieldHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .link { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--sc-text-faint); font-size: 12px; font-weight: 400; }
 .link:hover:not(:disabled) { border: 0; background: transparent; color: var(--sc-text); text-decoration: underline; }
-.sandboxBox { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; padding: 12px; border: 1px solid var(--sc-border); border-radius: 10px; background: var(--sc-bg-sunken); }
+.sandboxBox { display: flex; flex-direction: column; gap: 12px; margin-top: 4px; padding: 14px 16px; border: 1px solid var(--sc-border); border-radius: 12px; background: var(--sc-bg); }
 .sandboxHeader { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .sandboxHeaderRight { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sandboxTitle { color: var(--sc-text); font-size: 12.5px; font-weight: 600; }
-.input, .textarea { width: 100%; padding: 6px 10px; border: 1px solid var(--sc-border-strong); border-radius: 8px; background: var(--sc-bg); color: var(--sc-text); font: inherit; font-size: 12.5px; }
-.textarea { font-family: var(--sc-font-mono, ui-monospace, monospace); resize: vertical; }
+.sandboxTitle { color: var(--sc-text); font-size: 13px; font-weight: 600; }
+.input, .textarea { width: 100%; min-width: 0; border: 1px solid var(--sc-border); border-radius: 8px; background: var(--sc-bg-raised); color: var(--sc-text); font: inherit; font-size: 13px; }
+.input { min-height: var(--sc-control-h); padding: 0 12px; }
+.textarea { padding: 8px 12px; line-height: 1.5; font-family: var(--sc-font-mono, ui-monospace, monospace); resize: vertical; }
 .input:focus, .textarea:focus { outline: none; border-color: var(--sc-accent); }
 .chipRow { display: flex; flex-wrap: wrap; gap: 6px; }
-.secretChip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--sc-border-strong); border-radius: 999px; background: var(--sc-bg); font-size: 12px; }
+.secretChip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--sc-border-strong); border-radius: 999px; background: var(--sc-bg-raised); font-size: 12px; }
 .chipRemove { min-height: 0; padding: 0 2px; border: 0; background: transparent; color: var(--sc-text-faint); cursor: pointer; font-size: 13px; line-height: 1; }
 .chipRemove:hover { color: var(--sc-danger); }
-.checkboxRow { display: inline-flex; align-items: center; gap: 8px; color: var(--sc-text-dim); font-size: 12px; cursor: pointer; }
+.checkboxRow { display: inline-flex; align-items: center; gap: 8px; color: var(--sc-text-dim); font-size: 12.5px; cursor: pointer; }
+.advancedDetails { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--sc-border); }
+.advancedSummary { width: fit-content; color: var(--sc-text-dim); font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+.advancedSummary:hover { color: var(--sc-text); }
+.advancedBody { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .testRow { display: flex; align-items: center; gap: 8px; }
-.testRow > .input { flex: 1 1 auto; }
+.testRow > .input { flex: 1 1 auto; min-width: 0; }
+.testRow > button { flex: 0 0 auto; white-space: nowrap; }
 .testOk { margin: 0; color: var(--sc-ok); font-size: 12px; }
 .testFail { margin: 0; color: var(--sc-danger); font-size: 12px; }
-.sandboxActions { display: flex; align-items: center; gap: 8px; }
+.sandboxActions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.primaryBtn, .secondaryBtn { flex: 0 0 auto; min-height: var(--sc-control-h); padding: 0 14px; border-radius: 8px; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.primaryBtn { border: 1px solid var(--sc-text); background: var(--sc-text); color: var(--sc-bg-raised); }
+.primaryBtn:hover:not(:disabled) { border-color: var(--sc-text); background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg)); }
+.secondaryBtn { border: 1px solid var(--sc-border); background: var(--sc-bg-raised); color: var(--sc-text); }
+.secondaryBtn:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-bg-sunken); }
 .savedNote { color: var(--sc-ok); font-size: 12px; }
-.customSection { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 12px; border-top: 1px solid var(--sc-border); }
-.customHeader { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
-.customList { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.customRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid var(--sc-border); border-radius: 8px; background: var(--sc-bg-sunken); }
+.customSection { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--sc-border); }
+.customHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.customHeader button { flex: 0 0 auto; white-space: nowrap; }
+.customList { display: flex; flex-direction: column; margin: 0; padding: 0; border-top: 1px solid var(--sc-border); list-style: none; }
+.customRow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--sc-border); background: transparent; }
 .customInfo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-width: 0; font-size: 13px; }
 .customCmd { flex: 1 1 100%; color: var(--sc-text-faint); font-size: 12px; overflow-wrap: anywhere; }
 .customActions { display: flex; flex: none; gap: 6px; }
+.customActions button { flex: 0 0 auto; white-space: nowrap; }
 .maintenanceBar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.maintenanceBar button { flex: 0 0 auto; white-space: nowrap; }
 @media (max-width: 700px) { .fields { grid-template-columns: minmax(0, 1fr); } }

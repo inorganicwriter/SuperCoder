@@ -149,23 +149,36 @@
 
 .buttonSecondary,
 .buttonPrimary {
-  padding: 6px 12px;
-  border-radius: 10px;
+  flex: 0 0 auto;
+  min-height: var(--sc-control-h);
+  padding: 0 14px;
+  border-radius: 8px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .buttonSecondary {
-  border: 1px solid var(--sc-border-strong);
-  background: transparent;
+  border: 1px solid var(--sc-border);
+  background: var(--sc-bg-raised);
   color: var(--sc-text);
 }
 
+.buttonSecondary:hover:not(:disabled) {
+  border-color: var(--sc-border-strong);
+  background: var(--sc-bg-sunken);
+}
+
 .buttonPrimary {
-  border: 1px solid var(--sc-accent);
-  background: var(--sc-accent);
-  color: #fff;
+  border: 1px solid var(--sc-text);
+  background: var(--sc-text);
+  color: var(--sc-bg-raised);
+}
+
+.buttonPrimary:hover:not(:disabled) {
+  border-color: var(--sc-text);
+  background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg));
 }
 
 .buttonPrimary:disabled {

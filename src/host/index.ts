@@ -157,6 +157,8 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
             ["OpenCode", "opencode-acp.exe"],
             ["Antigravity", "agy.exe"],
             ["Kimi Code", "Kimi Code.exe"],
+            ["Qoder CN", "Qoder CN.exe"],
+            ["Qoder", "Qoder.exe"],
           ],
           force,
         ),

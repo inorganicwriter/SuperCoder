@@ -32,7 +32,7 @@ pnpm build
 pnpm start
 ```
 
-> **Note**: Configure at least one model API key under **Models** in the sidebar before sending your first message.
+> **Note**: Configure a model API key under **Models**, or designate any ready external agent as **Superagent** before sending your first message.
 
 ## Supported Agents
 
@@ -44,11 +44,14 @@ Available agents are detected automatically on launch in priority order:
 | OpenCode | desktop service to ACP | local service port, `opencode-acp.exe`, `opencode` in PATH |
 | Antigravity | ACP (`agy acp`) | uninstall registry, `%LOCALAPPDATA%\agy\bin\agy.exe`, `agy` in PATH |
 | DeepSeek Harness | built-in ACP | uninstall registry, `%LOCALAPPDATA%\Programs\DeepSeek Harness` |
-| Claude Code | CLI pipeline | `claude` in PATH |
+| Claude Code | CLI stream-json | `claude` in PATH |
+| Qoder / Qoder CN | CLI stream-json / desktop worker | `qoderclicn` / `qodercli` in PATH, `~/.qoder-cn` / `~/.qoder`, `Qoder CN Launcher` (`state.ini` / `install.ini`), uninstall registry |
 | Kimi Code | local desktop service | local service port, install dir in registry (auto-launched if stopped) |
 
-- Task dispatching continues the agent's existing session in the current workspace by default, or you can start a fresh session.
-- Mutating tasks acquire an exclusive workspace lock to prevent concurrent file conflicts.
+- **Custom External Agents**: Register additional local ACP or stdio CLI agents directly under **Settings → Agents**.
+- **External Agent as Superagent**: Any ready external agent can be set as the primary **Superagent** via the built-in loopback MCP bridge (`dispatch_task`, `query_task_status`, workspace & session tools) without requiring a separate model API key.
+- **Session & Concurrency**: Task dispatching continues the agent's existing session in the current workspace by default, or you can isolate edits in per-task **Git worktrees** (with 3-way auto-merge and conflict resolution) alongside exclusive workspace write locks.
+- **Per-Agent & Per-MCP Sandboxing**: Configure network routing (`inherit` / `direct` / `proxy` / `offline`), outbound domain allowlists/denylists and audit logs, encrypted secret env vars, optional Docker container execution, and per-workspace sandbox overrides.
 
 ## Data Storage
 
@@ -71,7 +74,7 @@ For details on the append-only event log, multi-agent cascade dispatch, and Git 
 
 ```bash
 pnpm check     # typecheck, oxlint, boundary guard, i18n gate
-pnpm test      # full test suite (55 suites)
+pnpm test      # full test suite (64 test files, 409 tests)
 pnpm bench     # performance budget benchmarks
 pnpm dist      # build desktop installer
 ```

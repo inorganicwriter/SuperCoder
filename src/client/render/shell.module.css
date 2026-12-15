@@ -753,13 +753,14 @@
 
 .chatFormInput {
   width: 100%;
-  padding: 10px 12px;
-  border: 1px solid var(--sc-border-strong);
-  border-radius: 10px;
-  background: var(--sc-bg);
+  min-height: var(--sc-control-h);
+  padding: 0 12px;
+  border: 1px solid var(--sc-border);
+  border-radius: 8px;
+  background: var(--sc-bg-raised);
   color: var(--sc-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 13px;
 }
 
 .chatFormInput:focus {

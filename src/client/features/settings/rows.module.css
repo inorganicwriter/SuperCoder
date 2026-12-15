@@ -11,20 +11,29 @@
 .meta { color: var(--sc-text-faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .actions { flex: none; display: flex; gap: 2px; }
-.textButton { min-height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--sc-text-dim); font-size: 12.5px; }
+.actions button { flex: 0 0 auto; white-space: nowrap; }
+.textButton { min-height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--sc-text-dim); font-size: 12.5px; white-space: nowrap; }
 .textButton:hover:not(:disabled) { border: 0; background: var(--sc-bg-sunken); color: var(--sc-text); }
 
 .message { margin: 0; color: var(--sc-text-dim); font-size: 12.5px; }
 
 .form { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--sc-border); border-radius: var(--sc-radius); background: var(--sc-bg); }
-.formHead { display: flex; align-items: center; justify-content: space-between; }
+.formHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .formTitle { color: var(--sc-text); font-size: 13px; font-weight: 500; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--sc-text-dim); font-size: 12px; font-weight: 500; }
-.field input, .field select { width: 100%; font-weight: 400; }
+.field input, .field select, .field textarea { width: 100%; min-width: 0; border-color: var(--sc-border); background: var(--sc-bg-raised); font-weight: 400; }
+.field textarea { min-height: 0; padding: 8px 12px; line-height: 1.5; font-family: var(--sc-font-mono, ui-monospace, monospace); resize: vertical; }
 .wide { grid-column: 1 / -1; }
-.formActions { display: flex; justify-content: flex-end; }
-.primary { border-color: var(--sc-text); background: var(--sc-text); color: var(--sc-bg); }
+.details { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; border-top: 1px solid var(--sc-border); }
+.detailsSummary { width: fit-content; color: var(--sc-text-dim); font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+.detailsSummary:hover { color: var(--sc-text); }
+.detailsBody { padding-top: 4px; }
+.formActions { display: flex; justify-content: flex-end; gap: 8px; }
+.primary, .secondary { flex: 0 0 auto; min-height: var(--sc-control-h); padding: 0 14px; border-radius: 8px; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
+.primary { border-color: var(--sc-text); background: var(--sc-text); color: var(--sc-bg-raised); }
 .primary:hover:not(:disabled) { border-color: var(--sc-text); background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg)); }
+.secondary { border: 1px solid var(--sc-border); background: var(--sc-bg-raised); color: var(--sc-text); }
+.secondary:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-bg-sunken); }
 
 @media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }

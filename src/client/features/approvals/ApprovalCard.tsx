@@ -50,7 +50,7 @@ export function ApprovalCard({ callId, toolName }: ApprovalCardProps): JSX.Eleme
           </div>
         </div>
         <div className={styles.cardActions}>
-          <button type="button" disabled={sent} onClick={() => respond("allow")}>
+          <button type="button" className={styles.primaryButton} disabled={sent} onClick={() => respond("allow")}>
             {t("action.allow")}
           </button>
           <button type="button" disabled={sent} onClick={() => respond("deny")}>

@@ -42,7 +42,7 @@ export function QuestionCard({ question }: { readonly question: QuestionView }):
             if (event.key === "Enter") answer(text);
           }}
         />
-        <button type="button" disabled={sent || text.trim() === ""} onClick={() => answer(text)}>
+        <button type="button" className={styles.primaryButton} disabled={sent || text.trim() === ""} onClick={() => answer(text)}>
           {t("action.send")}
         </button>
       </div>

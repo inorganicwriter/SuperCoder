@@ -61,12 +61,9 @@ export function CustomAgentPanel(): JSX.Element {
   return (
     <div className={styles.customSection}>
       <div className={styles.customHeader}>
-        <div>
-          <h4 className={styles.sandboxTitle}>{t("agent.customTitle")}</h4>
-          <p className={styles.hint}>{t("agent.customHint")}</p>
-        </div>
+        <h4 className={styles.sandboxTitle}>{t("agent.customTitle")}</h4>
         {draft === null ? (
-          <button type="button" onClick={() => setDraft(EMPTY_DRAFT)}>
+          <button type="button" className={styles.secondaryBtn} onClick={() => setDraft(EMPTY_DRAFT)}>
             {t("agent.customAdd")}
           </button>
         ) : null}
@@ -91,8 +88,8 @@ export function CustomAgentPanel(): JSX.Element {
                 </code>
               </div>
               <div className={styles.customActions}>
-                <button type="button" onClick={() => openEdit(agent)}>{t("agent.customEdit")}</button>
-                <button type="button" onClick={() => void store.removeCustomAgent(agent.id)}>{t("action.remove")}</button>
+                <button type="button" className={styles.link} onClick={() => openEdit(agent)}>{t("agent.customEdit")}</button>
+                <button type="button" className={styles.link} onClick={() => void store.removeCustomAgent(agent.id)}>{t("action.remove")}</button>
               </div>
             </li>
           ))}
@@ -171,10 +168,10 @@ export function CustomAgentPanel(): JSX.Element {
           </label>
 
           <div className={styles.sandboxActions}>
-            <button type="button" disabled={saving} onClick={() => void submit()}>
+            <button type="button" className={styles.primaryBtn} disabled={saving} onClick={() => void submit()}>
               {t("action.save")}
             </button>
-            <button type="button" disabled={saving} onClick={() => setDraft(null)}>
+            <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={() => setDraft(null)}>
               {t("action.cancel")}
             </button>
           </div>

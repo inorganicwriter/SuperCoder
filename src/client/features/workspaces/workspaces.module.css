@@ -2,7 +2,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--sc-space-4);
-  padding: var(--sc-space-3);
+  padding: 0;
 }
 
 .section {
@@ -11,17 +11,13 @@
   gap: var(--sc-space-2);
 }
 
-.heading {
-  font-size: var(--sc-fs-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--sc-text-faint);
-}
-
 .list {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-top: 1px solid var(--sc-border);
 }
 
 .item,
@@ -32,16 +28,21 @@
   gap: var(--sc-space-2);
   width: 100%;
   text-align: left;
-  padding: var(--sc-space-1) var(--sc-space-2);
+  padding: 10px 8px;
+  border: 0;
+  border-radius: 8px;
   background: transparent;
-  border-color: transparent;
   font-size: var(--sc-fs-sm);
   color: var(--sc-text-dim);
 }
 
+.item:hover:not(:disabled) {
+  background: var(--sc-bg-sunken);
+  color: var(--sc-text);
+}
+
 .itemActive {
-  background: var(--sc-bg-raised);
-  border-color: var(--sc-border);
+  background: var(--sc-bg-sunken);
   color: var(--sc-text);
 }
 
@@ -69,22 +70,24 @@
   gap: var(--sc-space-1);
 }
 
-/* 「选择文件夹…」：走系统对话框，所以是主按钮而不是输入框。 */
+/* 「选择文件夹…」：走系统对话框，与全站按钮保持一致高度与圆角。 */
 .pick {
   width: 100%;
-  padding: 8px 12px;
+  min-height: var(--sc-control-h);
+  padding: 0 14px;
   border: 1px solid var(--sc-border);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--sc-bg-raised);
   color: var(--sc-text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .pick:hover:not(:disabled) {
-  border-color: var(--sc-accent);
-  color: var(--sc-accent-strong);
+  border-color: var(--sc-border-strong);
+  background: var(--sc-bg-sunken);
 }
 
 .pick:disabled {
@@ -95,6 +98,11 @@
 .addRow input {
   flex: 1;
   min-width: 0;
+}
+
+.addRow button {
+  flex: 0 0 auto;
+  white-space: nowrap;
 }
 
 .primary {
@@ -112,7 +120,9 @@
 .row {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 4px;
+  padding: 2px 0;
+  border-bottom: 1px solid var(--sc-border);
 }
 
 .row .item,

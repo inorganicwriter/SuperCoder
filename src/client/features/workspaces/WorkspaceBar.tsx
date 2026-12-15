@@ -42,7 +42,7 @@ export function WorkspaceBar(): JSX.Element {
   return (
     <div className={styles.bar}>
       <section className={styles.section}>
-        <h2 className={styles.heading}>{t("nav.workspaces")}</h2>
+        
         {state.workspaces.length === 0 ? (
           <p className={styles.empty}>{t("workspace.none")}</p>
         ) : (

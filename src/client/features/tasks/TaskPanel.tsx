@@ -72,8 +72,6 @@ export function TaskPanel(): JSX.Element {
                   {t("task.goal")}：{task.goal}
                 </div>
                 <dl className={styles.kv}>
-                  <dt>{t("task.provider")}</dt>
-                  <dd>{task.agentId}</dd>
                   <dt>{t("task.mode")}</dt>
                   <dd>
                     {task.mode === "write" ? t("task.mode.write") : t("task.mode.readOnly")}
@@ -137,6 +135,7 @@ export function TaskPanel(): JSX.Element {
                 <div className={styles.actions}>
                   <button
                     type="button"
+                    className={styles.primaryButton}
                     onClick={() =>
                       void store.retryTask(task.taskId, isConfirmed(confirmed, task.taskId))
                     }
@@ -144,7 +143,7 @@ export function TaskPanel(): JSX.Element {
                   >
                     {t("action.retry")}
                   </button>
-                  <button type="button" onClick={() => void store.cancelTask(task.taskId)}>
+                  <button type="button" className={styles.secondaryButton} onClick={() => void store.cancelTask(task.taskId)}>
                     {t("action.cancel")}
                   </button>
                 </div>

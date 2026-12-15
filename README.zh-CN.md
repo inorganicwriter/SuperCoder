@@ -32,7 +32,7 @@ pnpm build
 pnpm start
 ```
 
-> **提示**：首次使用前，请在侧边栏「模型管理」中配置至少一个大模型 API Key（用于内置会话与任务规划）。
+> **提示**：首次使用前，请在「模型管理」中配置模型 API Key，或直接将已就绪的外部 Agent 设为 **Superagent** 主控调度者。
 
 ## 支持的 Agent
 
@@ -44,11 +44,14 @@ pnpm start
 | OpenCode | 桌面服务转 ACP 协议 | 本地服务端口，`opencode-acp.exe`，PATH 中的 `opencode` |
 | Antigravity | ACP 协议 | 注册表卸载项，`%LOCALAPPDATA%\agy\bin\agy.exe`，PATH 中的 `agy` |
 | DeepSeek Harness | 内置 ACP 协议 | 注册表卸载项，`%LOCALAPPDATA%\Programs\DeepSeek Harness` |
-| Claude Code | CLI 管道 | PATH 中的 `claude` |
+| Claude Code | CLI 流式管道 | PATH 中的 `claude` |
+| Qoder / Qoder CN | CLI 流式管道 / 桌面端 Worker | PATH 中的 `qoderclicn` / `qodercli`、`~/.qoder-cn` / `~/.qoder`、`Qoder CN Launcher`（`state.ini` / `install.ini`）、注册表卸载项 |
 | Kimi Code | 本地桌面服务 | 本地监听服务，注册表安装目录（未启动时会自动拉起） |
 
-- 分派任务时默认复用该 Agent 在当前工作区的既有会话上下文，也可以选择新建会话。
-- 写入任务受工作区排他锁保护，防止多个 Agent 同时修改同一份代码。
+- **自定义外部 Agent**：支持在 **设置 → Agent 管理** 中通过 ACP 或命令行（stdio）接入更多本地 Agent。
+- **外部 Agent 担任 Superagent**：可将任意已就绪的外部 Agent 设为 **Superagent**，通过内置本地 MCP 桥接直接调度其他 Agent 与工作区工具，无需额外配置模型 API 密钥。
+- **会话续话与并发隔离**：分派任务默认复用当前工作区的既有会话上下文，支持主工作区排他写锁或 **Git Worktree 隔离**（支持自动合入、三方合并回退与 AI 冲突解决）。
+- **独立网络与运行沙箱**：支持按 Agent 及 MCP 服务配置独立网络策略（继承 / 直连 / 独立代理 / 离线）、出网域名黑白名单与审计学习、凭据库加密环境变量、可选 Docker 容器隔离及工作区级配置覆盖。
 
 ## 数据存储
 
@@ -71,7 +74,7 @@ workspaces.json                   # 已关联的工作区路径列表
 
 ```bash
 pnpm check     # 类型检查、oxlint、架构依赖边界与 i18n 校验
-pnpm test      # 全量单元测试（55 套测试套件）
+pnpm test      # 全量单元测试（64 个测试文件 / 409 个测试用例）
 pnpm bench     # 性能基准测试
 pnpm dist      # 打包桌面安装包
 ```

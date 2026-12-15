@@ -2,9 +2,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--sc-space-2);
-  padding: var(--sc-space-3);
+  padding: 14px 16px;
   border: 1px solid var(--sc-warn);
-  border-radius: var(--sc-radius);
+  border-radius: 12px;
   background: var(--sc-warn-soft);
   flex-basis: 100%;
 }
@@ -45,6 +45,30 @@
   display: flex;
   gap: var(--sc-space-2);
   flex-wrap: wrap;
+}
+
+.cardActions button,
+.optionRow button {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.primaryButton {
+  min-height: var(--sc-control-h);
+  padding: 0 14px;
+  border: 1px solid var(--sc-text);
+  border-radius: 8px;
+  background: var(--sc-text);
+  color: var(--sc-bg-raised);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.primaryButton:hover:not(:disabled) {
+  border-color: var(--sc-text);
+  background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg));
 }
 
 .checkbox {

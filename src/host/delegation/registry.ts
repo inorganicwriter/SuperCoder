@@ -18,16 +18,20 @@ import { ClaudeCodeProvider } from "./providers/claude-code.js";
 import { KimiStoreProbe } from "./providers/kimi-store.js";
 import { KimiCodeProvider } from "./providers/kimi.js";
 import { OpenCodeDesktopProvider } from "./providers/opencode-desktop.js";
+import { QoderProvider } from "./providers/qoder.js";
 import type { FamilySpec } from "./provider-select.js";
 import type { CompiledSandboxEnv } from "./sandbox-preferences.js";
 
 export interface FamilyOptions {
   readonly homeDir: string;
+  readonly localAppData?: string;
   readonly configFile?: string;
   readonly allowPermissions?: (agentId: string) => boolean;
   readonly compileEnv?: (agentId: string) => Promise<CompiledSandboxEnv>;
   /** 测试注入：替代注册表查询。 */
   readonly findInstalled?: (displayName: string, exeName: string) => string | null;
+  /** 测试注入：替代 PATH 查询。 */
+  readonly which?: (cmd: string, cwd: string) => Promise<string | null>;
 }
 
 export const BUILTIN_AGENT_IDS = [
@@ -37,6 +41,7 @@ export const BUILTIN_AGENT_IDS = [
   "deepseek-harness",
   "claude-code",
   "kimi-code",
+  "qoder",
 ] as const;
 
 export const CustomAgentsSchema = z.object({ agents: z.array(CustomAgentSchema.passthrough()).default([]) }).passthrough();
@@ -147,6 +152,23 @@ export function createProviderFamilies(options: FamilyOptions): FamilySpec[] {
       // 桌面版暴露本地 REST 服务（/api/v1），能任务分派；服务没起来时退回只读历史。
       entries: [{ level: 1, provider: new KimiCodeProvider({ homeDir: options.homeDir }) }],
       probe: kimiProbe,
+    },
+    {
+      id: "qoder",
+      label: "Qoder",
+      entries: [
+        {
+          level: 2,
+          provider: new QoderProvider({
+            homeDir: options.homeDir,
+            ...(options.localAppData === undefined ? {} : { localAppData: options.localAppData }),
+            findInstalled,
+            ...(options.which === undefined ? {} : { which: options.which }),
+            ...compileFor("qoder"),
+          }),
+        },
+      ],
+      probe: new JsonlStoreProbe("qoder", { roots: {}, homeDir: options.homeDir }),
     },
   ];
   if (options.configFile !== undefined && existsSync(options.configFile)) {
