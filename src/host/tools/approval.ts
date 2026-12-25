@@ -6,6 +6,7 @@
  * - 免问只对"同一会话（turn）或同一工作区（workspace）里、同一工具的同样内容"生效，
  *   "同样内容"怎么算见 approval-subject.ts
  * - 免问范围只在本次运行内有效：重启后重新问（不会把"同意"永久写进磁盘）
+ * - 向用户提问（ask_user_decision）从不审批：问题本身就在等用户决定
  * - 被拒或超时都记 `denied`；`denied` 与 `error` 分开，因为那是人做的决定
  */
 
@@ -61,7 +62,7 @@ export class ApprovalBroker {
 
   /** 策略与免问记录共同决定要不要给人看。 */
   needsApproval(target: ApprovalTarget, mutating: boolean, policy: ApprovalPolicy): boolean {
-    if (policy === "never") return false;
+    if (policy === "never" || target.toolName === "ask_user_decision") return false;
     if (!mutating) return policy === "ask";
     const key = rememberKey(target);
     if (this.remembered.workspace.get(target.session.meta.workspace)?.has(key)) return false;

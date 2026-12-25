@@ -33,6 +33,8 @@ beforeEach(() => {
   const ok = async () => ({ status: "ok" as const, value: {} });
   registry.register(BUILTIN_TOOLS.run_workspace_verification, ok);
   registry.register(BUILTIN_TOOLS.dispatch_task, ok);
+  registry.register(BUILTIN_TOOLS.ask_user_decision, ok);
+  registry.register(BUILTIN_TOOLS.list_available_agents, ok);
   const spec = { name: "mcp__files__write", description: "", parameters: {}, mutating: true };
   const externalTools: ExternalToolSource = { listSpecs: async () => [spec], getSpec: (name) => (name === spec.name ? spec : null), execute: ok };
   pipeline = new ToolPipeline({ registry, approvals, policy: () => "ask", logger, externalTools, verificationCommand: () => configured });
@@ -110,6 +112,12 @@ describe("Approval Remember Scope", () => {
     await run(session, "mcp__files__write", { path: "a.txt", text: "x" }, "workspace");
     expect(await run(session, "mcp__files__write", { text: "x", path: "a.txt" })).toBeNull();
     expect(await run(session, "mcp__files__write", { path: "b.txt", text: "x" })).toContain("b.txt");
+  });
+
+  it("shows questions to the user without asking for approval first, unlike other read-only tools", async () => {
+    const session = newSession("wsA");
+    expect(await run(session, "ask_user_decision", { question: "先做哪个？", options: ["A", "B"] })).toBeNull();
+    expect(await run(session, "list_available_agents", {})).not.toBeNull();
   });
 
   it("auto-approves a waiting sibling only when it asks for the same thing", async () => {
