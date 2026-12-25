@@ -25,11 +25,17 @@ import type { ToolPipeline } from "../tools/pipeline.js";
 import type { ExternalToolSource, ToolRegistry } from "../tools/registry.js";
 import type { ApprovalBroker } from "../tools/approval.js";
 import { activeSummary, buildTurnContext } from "./context.js";
-import { COMPRESS_AT, DEFAULT_CONTEXT_TOKENS, compressionCut, estimateTokens, summarize, transcriptFor } from "./compress.js";
+import { COMPRESS_AT, DEFAULT_CONTEXT_TOKENS, compressionCut, summarize, transcriptPieces } from "./compress.js";
+import { estimateTokens } from "./tokens.js";
 import { partitionToolCalls, type PreparedToolCall } from "./parallel.js";
 import { buildSystemPrompt } from "./prompt/system.js";
 
 export const MAX_STEPS = 8;
+
+const OVERFLOW_HINT = {
+  "zh-CN": "\n\n这次请求超出了模型的上下文窗口。请在「模型管理」里填写它的上下文窗口，或开始新对话。",
+  en: "\n\nThis request is larger than the model's context window. Set its context window under Models, or start a new chat.",
+} as const;
 
 export interface TurnDeps {
   readonly models: ModelCatalog;
@@ -57,6 +63,8 @@ export interface TurnInput {
 }
 
 export type TurnStatus = "completed" | "interrupted" | "unknown";
+
+type ChunkFailure = Extract<LlmChunk, { type: "error" }>;
 
 export class TurnRunner {
   constructor(private readonly deps: TurnDeps) {}
@@ -102,13 +110,18 @@ export class TurnRunner {
       model: profile.model,
     });
     const shared = this.deps.sharedContext?.(session) ?? "";
-    const contextWindow = profile.contextWindow ?? DEFAULT_CONTEXT_TOKENS;
+    let contextWindow = profile.contextWindow ?? DEFAULT_CONTEXT_TOKENS;
+    /** 接口刚报过超限：下一次请求必须缩到这么多 token 以内。 */
+    let shrinkTo: number | null = null;
+    /** 概括失败过就不在本轮反复试，直接省略较早的内容。 */
+    let summaryFailed = false;
 
     try {
       // 每个 step 只允许重试一次。重试不走 step 自增，所以这里是 while 而不是 for：
       // `continue` 只表示"同一个 step 再来一次"，step 只在一次成功的步骤收尾时前进。
       // 早期用 `step -= 1` 抵消 for 的自增，只要模型持续返回 retryable 就永不结束。
       const retriedSteps = new Set<number>();
+      const shrunkSteps = new Set<number>();
       let step = 0;
       let finishedNaturally = false;
       while (step < this.maxSteps) {
@@ -120,15 +133,29 @@ export class TurnRunner {
         const rewind = view.rewind === null ? null : { toSeq: view.rewind.toSeq, seq: view.rewind.seq };
         let messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared });
 
-        // 用到窗口的 80%：先把较早的对话交给当前模型概括，再继续这一步。
-        if (contextUsed(session.allEvents(), rewind, messages) >= COMPRESS_AT * contextWindow) {
-          const cut = compressionCut(session.allEvents(), rewind);
-          const text = cut === null ? null : await summarize(client, transcriptFor(session.allEvents(), rewind, cut), signal);
-          if (cut !== null && text !== null) {
-            session.append("context/summary", { throughSeq: cut, text });
-            messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared });
-          } else {
-            this.deps.logger.warn({ sessionId: session.sessionId }, "上下文接近上限但没能压缩，退回按条数截断");
+        // 用到窗口的 80%，或接口刚报过超限：先把较早的对话交给当前模型概括，再继续这一步。
+        const limit = Math.min(Math.floor(COMPRESS_AT * contextWindow), shrinkTo ?? Number.POSITIVE_INFINITY);
+        // 接口没说上限时，写摘要的请求也得按刚才失败的大小来切，否则它自己又会超。
+        const pieceWindow = Math.min(contextWindow, shrinkTo ?? contextWindow);
+        shrinkTo = null;
+        let used = contextUsed(session.allEvents(), rewind, messages);
+        if (used >= limit) {
+          const cut = summaryFailed ? null : compressionCut(session.allEvents(), rewind);
+          if (cut !== null) {
+            const text = await summarize(client, transcriptPieces(session.allEvents(), rewind, cut, pieceWindow), signal);
+            if (signal.aborted) continue;
+            if (text === null) summaryFailed = true;
+            else {
+              session.append("context/summary", { throughSeq: cut, text });
+              messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared });
+              used = contextUsed(session.allEvents(), rewind, messages);
+            }
+          }
+          if (used >= limit) {
+            // 真实用量比估算大时按比例收紧，否则"估算放得下"仍会超。
+            const maxTokens = Math.floor(limit * Math.min(1, estimateTokens(messages) / used));
+            messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared, maxTokens });
+            this.deps.logger.warn({ sessionId: session.sessionId, maxTokens }, "上下文压缩后仍放不下，已省略较早的内容");
           }
         }
 
@@ -143,7 +170,7 @@ export class TurnRunner {
         const request: LlmRequest = { messages, tools: toolSpecs, signal };
         let text = "";
         const calls: ToolCallRequest[] = [];
-        let failure: { message: string; retryable: boolean } | null = null;
+        let failure: ChunkFailure | null = null;
         let usage: { inputTokens?: number; outputTokens?: number } | undefined;
 
         for await (const chunk of client.stream(request)) {
@@ -176,11 +203,18 @@ export class TurnRunner {
             reason: failure.message,
             ...(text === "" ? {} : { partial: text }),
           });
+          // 窗口没填或填大了：记住接口给的上限，缩短后重试一次。
+          if (failure.overflow !== undefined && !shrunkSteps.has(step)) {
+            shrunkSteps.add(step);
+            contextWindow = Math.min(contextWindow, failure.overflow.limit ?? contextWindow);
+            shrinkTo = Math.floor(estimateTokens(messages) * 0.6);
+            continue;
+          }
           // 步骤不可重试或已达到重试上限，直接返回失败状态。
           if (!failure.retryable || retriedSteps.has(step)) {
             session.append("assistant/message", {
               step,
-              text: `${language === "zh-CN" ? "模型调用失败" : "Model call failed"}：${failure.message}`,
+              text: `${language === "zh-CN" ? "模型调用失败" : "Model call failed"}：${failure.message}${failure.overflow === undefined ? "" : OVERFLOW_HINT[language]}`,
             });
             reason = "model_error";
             break;
@@ -291,7 +325,7 @@ export class TurnRunner {
   ): {
     text: string;
     usage?: { inputTokens?: number; outputTokens?: number };
-    failure: { message: string; retryable: boolean } | null;
+    failure: ChunkFailure | null;
   } {
     if (chunk.type === "text") {
       const next = text + chunk.text;
@@ -314,7 +348,7 @@ export class TurnRunner {
         ? { text, failure: null }
         : { text, usage: chunk.usage, failure: null };
     }
-    return { text, failure: { message: chunk.message, retryable: chunk.retryable } };
+    return { text, failure: chunk };
   }
 }
 

@@ -52,7 +52,13 @@ export type LlmChunk =
       readonly type: "done";
       readonly usage?: { readonly inputTokens?: number; readonly outputTokens?: number };
     }
-  | { readonly type: "error"; readonly message: string; readonly retryable: boolean };
+  | {
+      readonly type: "error";
+      readonly message: string;
+      readonly retryable: boolean;
+      /** 请求超出模型的上下文窗口；接口说了上限是多少就带上。 */
+      readonly overflow?: { readonly limit?: number };
+    };
 
 export interface LlmClient {
   readonly id: string;
@@ -69,6 +75,18 @@ export class LlmFailure extends Error {
     this.name = "LlmFailure";
     this.retryable = retryable;
   }
+}
+
+/** 各家对"超出上下文窗口"的说法不同，没有统一的错误码，只能认正文。 */
+export function contextOverflow(status: number, text: string): { readonly limit?: number } | null {
+  if (status !== 400 && status !== 413 && status !== 422) return null;
+  const said = /context[\s_-]*(?:length|window|size|limit)|maximum context|prompt is too long|input is too long|too many (?:input )?tokens/i;
+  if (status !== 413 && !said.test(text)) return null;
+  const found =
+    /\d[\d,]{3,}(?: tokens)? > (\d[\d,]{3,})/.exec(text) ??
+    /(?:maximum context|context[\s_-]*(?:length|window|size|limit))\D{0,40}(\d[\d,]{3,})/i.exec(text);
+  const limit = Number(found?.[1]?.replaceAll(",", ""));
+  return Number.isSafeInteger(limit) && limit > 0 ? { limit } : {};
 }
 
 /** 供应商原生结构化输出：按 profile 的声明拼 body 片段。 */
@@ -170,10 +188,12 @@ export class OpenAiCompatibleClient implements LlmClient {
     if (!response.ok) {
       const text = await response.text().catch(() => "");
       const retryable = response.status === 429 || response.status >= 500;
+      const overflow = contextOverflow(response.status, text);
       yield {
         type: "error",
         message: `模型服务返回 ${response.status}：${text.slice(0, 300)}`,
         retryable,
+        ...(overflow === null ? {} : { overflow }),
       };
       return;
     }

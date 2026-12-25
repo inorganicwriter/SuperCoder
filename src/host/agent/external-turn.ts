@@ -23,7 +23,7 @@ import type { SessionHandle } from "../session/handle.js";
 import type { ApprovalBroker } from "../tools/approval.js";
 import type { DispatchPreflight } from "../tools/builtin/index.js";
 import type { ToolRegistry } from "../tools/registry.js";
-import { inRewindWindow } from "./context.js";
+import { activeSummary, inRewindWindow } from "./context.js";
 import { buildSystemPrompt } from "./prompt/system.js";
 import type { SuperagentMcpBridge } from "./superagent-mcp.js";
 import type { SuperagentPreferences } from "./superagent-preferences.js";
@@ -85,11 +85,12 @@ function formatRecentHistory(
   events: readonly SessionEvent[],
   rewind: { readonly toSeq: number; readonly seq: number } | null,
   beforeSeq: number,
+  afterSeq = 0,
   maxChars = 10_000,
 ): string {
   const lines: string[] = [];
   for (const event of events) {
-    if (event.seq >= beforeSeq || !inRewindWindow(event.seq, rewind)) continue;
+    if (event.seq <= afterSeq || event.seq >= beforeSeq || !inRewindWindow(event.seq, rewind)) continue;
     if (event.type === "user/message") {
       lines.push(`User: ${event.text}`);
     } else if (event.type === "assistant/message" && event.text.trim() !== "") {
@@ -106,6 +107,22 @@ function formatRecentHistory(
     total += line.length + 1;
   }
   return kept.join("\n\n");
+}
+
+/**
+ * 续用原生会话时，它没经历过的那段对话：中途换过主导者，或上一轮没有正常结束。
+ * 这段里已经被压缩过的部分用摘要代替。没有错过任何内容时返回空串。
+ */
+function missedSince(
+  events: readonly SessionEvent[],
+  rewind: { readonly toSeq: number; readonly seq: number } | null,
+  afterSeq: number,
+  beforeSeq: number,
+): string {
+  const summary = activeSummary(events, rewind);
+  const covered = summary !== null && summary.throughSeq > afterSeq ? summary : null;
+  const recent = formatRecentHistory(events, rewind, beforeSeq, covered?.throughSeq ?? afterSeq);
+  return [covered === null ? "" : `Summary of the earlier part:\n${covered.text}`, recent].filter((part) => part !== "").join("\n\n");
 }
 
 function buildFreshSuperagentInstruction(input: {
@@ -312,7 +329,13 @@ export class ExternalTurnRunner {
         }
       }
 
-      let result = await runDelegate(resumeSessionId, resumeSessionId === undefined ? freshInstruction : "");
+      // 正常接着聊时只发用户这句话；错过了一段就先补上，免得它按旧情况继续。
+      const missed = savedThread === null ? "" : missedSince(session.allEvents(), rewind, savedThread.atSeq, userMsg.seq);
+      const resumeInstruction =
+        missed === ""
+          ? ""
+          : `Since your last completed reply this conversation also contains the following. Other agents or models may have answered, and you may have seen part of it:\n${missed}\n\nUser request:\n${input.text}`;
+      let result = await runDelegate(resumeSessionId, resumeSessionId === undefined ? freshInstruction : resumeInstruction);
       if (
         resumeSessionId !== undefined &&
         result.status === "failed" &&

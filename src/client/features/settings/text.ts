@@ -169,3 +169,15 @@ export function parseMcpSnippet(text: string): McpSnippetResult {
   }
   return { ok: true, value: { name, text: joinCommand([command, ...(args as string[])]), env: pairs, token: "" } };
 }
+
+/** "128000"、"128,000"、"128k"、"1M" → token 数；空白是 undefined（没填），看不懂是 null。 */
+export function parseTokenCount(text: string): number | undefined | null {
+  const trimmed = text.trim();
+  if (trimmed === "") return undefined;
+  const match = /^(\d+(?:\.\d+)?)\s*([km]?)$/i.exec(trimmed.replace(/[,，_]/g, ""));
+  if (match === null) return null;
+  const unit = match[2]?.toLowerCase();
+  const count = Math.round(Number(match[1]) * (unit === "m" ? 1_000_000 : unit === "k" ? 1_000 : 1));
+  // 再小就放不下系统提示，多半是漏写了 k。
+  return Number.isSafeInteger(count) && count >= 1_000 ? count : null;
+}

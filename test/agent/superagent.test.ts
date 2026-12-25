@@ -312,6 +312,26 @@ describe("External Agent as Superagent", () => {
     expect(receivedRequests[1]?.resumeSessionId).toBe("native-thread-1");
     expect(receivedRequests[1]?.instruction).toBe("");
 
+    // 中间换别人主导过一轮：再续用原生会话时，把它没经历过的那段补上，之前的不重复。
+    session.append("user/message", { text: "接口改成 v2", attachments: [] });
+    session.append("assistant/message", { step: 0, text: "已改成 v2" });
+    const back = hub.send({ session, text: "接着写文档", attachments: [] });
+    expect(await hub.waitTurn(back.turnId)).toBe("completed");
+    const caughtUp = receivedRequests.pop()!;
+    expect(caughtUp.resumeSessionId).toBe("native-thread-2");
+    expect(caughtUp.instruction).toMatch(/接口改成 v2[\s\S]*已改成 v2[\s\S]*接着写文档$/);
+    expect(caughtUp.instruction).not.toContain("先分析工作区");
+
+    // 那段后来被压缩过：用摘要代替，不漏也不重复。
+    session.append("user/message", { text: "数据库换成 SQLite", attachments: [] });
+    const covered = session.append("assistant/message", { step: 0, text: "已换" });
+    session.append("context/summary", { throughSeq: covered.seq, text: "- 数据库已换成 SQLite（摘要）" });
+    const again = hub.send({ session, text: "继续", attachments: [] });
+    expect(await hub.waitTurn(again.turnId)).toBe("completed");
+    const summarized = receivedRequests.pop()!;
+    expect(summarized.instruction).toContain("- 数据库已换成 SQLite（摘要）");
+    expect(summarized.instruction).not.toContain("已换\n");
+
     // 倒带到第 1 条用户消息处（抹除助手回复之后的内容）：应清空旧绑定并开启新会话
     const firstUserSeq = session.view().messages[0]!.seq;
     session.append("user/rewind", { toSeq: firstUserSeq });

@@ -10,7 +10,7 @@ import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { useUnsaved } from "../settings/guard.js";
 import { RemoveRow, SubHead } from "../settings/parts.js";
 import styles from "../settings/rows.module.css";
-import { deriveId } from "../settings/text.js";
+import { deriveId, parseTokenCount } from "../settings/text.js";
 
 interface Preset {
   readonly id: string;
@@ -38,6 +38,7 @@ interface Draft {
   readonly baseUrl: string;
   readonly model: string;
   readonly key: string;
+  readonly context: string;
 }
 
 export function ModelForm({ profile, onBack, onSaved }: {
@@ -50,8 +51,8 @@ export function ModelForm({ profile, onBack, onSaved }: {
   const store = useStore();
   const [initial] = useState<Draft>(() =>
     profile === null
-      ? { preset: "", label: "", baseUrl: "", model: "", key: "" }
-      : { preset: "saved", label: profile.label, baseUrl: profile.baseUrl, model: profile.model, key: "" },
+      ? { preset: "", label: "", baseUrl: "", model: "", key: "", context: "" }
+      : { preset: "saved", label: profile.label, baseUrl: profile.baseUrl, model: profile.model, key: "", context: profile.contextWindow === undefined ? "" : String(profile.contextWindow) },
   );
   const [draft, setDraft] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -63,7 +64,7 @@ export function ModelForm({ profile, onBack, onSaved }: {
 
   const preset = PRESETS.find((item) => item.id === draft.preset);
   // 只选了供应商、还没填任何内容，离开时不必追问。
-  const blank = profile === null && draft.key === "" && draft.model === "" && draft.label === "" && draft.baseUrl === (preset?.baseUrl ?? "");
+  const blank = profile === null && draft.key === "" && draft.model === "" && draft.label === "" && draft.context === "" && draft.baseUrl === (preset?.baseUrl ?? "");
   useUnsaved(!blank && JSON.stringify(draft) !== JSON.stringify(initial));
   const chosen = draft.preset !== "";
   const custom = draft.preset === "custom";
@@ -72,7 +73,8 @@ export function ModelForm({ profile, onBack, onSaved }: {
   const moved = profile !== null && originOf(draft.baseUrl) !== originOf(profile.baseUrl);
   const keySaved = profile?.hasKey === true && !moved;
   const key = draft.key.trim() !== "" ? draft.key.trim() : (preset?.placeholderKey ?? "");
-  const canSave = chosen && draft.model.trim() !== "" && validUrl && (key !== "" || keySaved);
+  const contextWindow = parseTokenCount(draft.context);
+  const canSave = chosen && draft.model.trim() !== "" && validUrl && contextWindow !== null && (key !== "" || keySaved);
 
   const set = (part: Partial<Draft>): void => setDraft((prev) => ({ ...prev, ...part }));
 
@@ -109,7 +111,9 @@ export function ModelForm({ profile, onBack, onSaved }: {
       // 还没有默认模型时，新加的档案成为默认。
       default: !state.models.some((item) => item.default),
     };
-    const saved = await store.saveModel({ ...base, label, baseUrl: draft.baseUrl.trim(), model });
+    // 清空就是改回默认，不能把档案里的旧值带回去。
+    const { contextWindow: _previous, ...rest } = base;
+    const saved = await store.saveModel({ ...rest, label, baseUrl: draft.baseUrl.trim(), model, ...(contextWindow == null ? {} : { contextWindow }) });
     if (saved) setCreatedId(id);
     const done = saved && (key === "" || (await store.setSecret(base.secretKey ?? `model:${id}`, key)));
     setSaving(false);
@@ -125,6 +129,16 @@ export function ModelForm({ profile, onBack, onSaved }: {
       <span>{t("model.baseUrl")}</span>
       <input value={draft.baseUrl} placeholder="https://" spellCheck={false} onChange={(event) => { set({ baseUrl: event.target.value }); setAvailable([]); }} />
       {draft.baseUrl.trim() !== "" && !validUrl ? <span className={`${styles.hint} ${styles.bad}`}>{t("model.badUrl")}</span> : null}
+    </label>
+  );
+
+  // 自定义和本机服务的窗口往往较小，直接列出来；其余收在"更多选项"里。
+  const smallWindow = custom || preset?.placeholderKey !== undefined;
+  const contextField = (
+    <label className={styles.field}>
+      <span>{t("model.context")}</span>
+      <input value={draft.context} placeholder={t("model.contextPlaceholder")} spellCheck={false} onChange={(event) => set({ context: event.target.value })} />
+      <span className={contextWindow === null ? `${styles.hint} ${styles.bad}` : styles.hint}>{t(contextWindow === null ? "model.contextInvalid" : "model.contextHint")}</span>
     </label>
   );
 
@@ -146,7 +160,7 @@ export function ModelForm({ profile, onBack, onSaved }: {
                   onClick={() => {
                     if (draft.preset === item.id) return;
                     // 换供应商时密钥一并清空：上一家的密钥不该发给下一家。
-                    set({ preset: item.id, baseUrl: item.baseUrl, model: "", key: "" });
+                    set({ preset: item.id, baseUrl: item.baseUrl, model: "", key: "", context: "" });
                     setAvailable([]);
                     setListError(null);
                   }}
@@ -196,10 +210,12 @@ export function ModelForm({ profile, onBack, onSaved }: {
                 </ul>
               ) : null}
             </div>
+            {smallWindow ? contextField : null}
             <details className={styles.details}>
               <summary className={styles.detailsSummary}>{t("settings.more")}</summary>
               <div className={`${styles.form} ${styles.detailsBody}`}>
                 {custom ? null : urlField}
+                {smallWindow ? null : contextField}
                 <label className={styles.field}>
                   <span>{t("model.label")}</span>
                   <input value={draft.label} placeholder={preset?.name ?? draft.model} onChange={(event) => set({ label: event.target.value })} />

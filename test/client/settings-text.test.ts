@@ -1,7 +1,7 @@
 /** 设置表单的文本解析：命令行往返、环境变量、MCP 片段。 */
 
 import { describe, expect, it } from "vitest";
-import { deriveId, guessMcpName, joinCommand, parseEnv, parseMcpSnippet, parseMcpTarget, splitCommand } from "../../src/client/features/settings/text.js";
+import { deriveId, guessMcpName, joinCommand, parseEnv, parseMcpSnippet, parseMcpTarget, parseTokenCount, splitCommand } from "../../src/client/features/settings/text.js";
 
 describe("command line text", () => {
   it("keeps Windows paths intact and honours quotes", () => {
@@ -13,6 +13,17 @@ describe("command line text", () => {
     for (const parts of [["npx", "-y", "pkg"], ["C:\\My Tools\\", "a b", ""], ["say", `it's "quoted" text`, '"', "'"], ["x", '{"a": "b c"}']]) {
       expect(splitCommand(joinCommand(parts))).toEqual(parts);
     }
+  });
+});
+
+describe("token counts", () => {
+  it("accepts the usual ways of writing one", () => {
+    expect(["128000", "128,000", "128k", " 1M ", "1.5m"].map(parseTokenCount)).toEqual([128_000, 128_000, 128_000, 1_000_000, 1_500_000]);
+  });
+
+  it("tells blank from unreadable or implausibly small", () => {
+    expect(parseTokenCount("  ")).toBeUndefined();
+    expect(["128", "0", "-5", "很大", "128kb"].map(parseTokenCount)).toEqual([null, null, null, null, null]);
   });
 });
 
