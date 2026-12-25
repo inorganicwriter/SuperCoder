@@ -61,38 +61,19 @@
   flex-direction: column;
 }
 
-.paneHead {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.heading {
-  margin: 0 0 4px;
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: -0.005em;
-}
-
-.desc {
-  margin: 5px 0 20px;
-  color: var(--sc-text-dim);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
 .error {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  margin: 8px 0 14px;
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0 0 14px;
   padding: 10px 12px;
   border: 1px solid var(--sc-danger);
   border-radius: 10px;
-  background: var(--sc-danger-soft);
+  background: color-mix(in srgb, var(--sc-danger) 10%, var(--sc-bg-raised));
   color: var(--sc-text);
   font-size: 13px;
   overflow-wrap: anywhere;

@@ -73,7 +73,7 @@ describe("RPC Callable Surface", () => {
     try {
       const registered = fixture.host.router.methods().sort();
       expect(registered).toEqual(Object.keys(METHODS).sort());
-      expect(registered).toHaveLength(53);
+      expect(registered).toHaveLength(56);
     } finally {
       await fixture.cleanup();
     }

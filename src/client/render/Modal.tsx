@@ -12,24 +12,30 @@ import styles from "./modal.module.css";
 export interface ModalProps {
   readonly title: string;
   readonly onClose: () => void;
+  /** Esc 单独的去处（例如先返回上一层）；不给就等于关闭。 */
+  readonly onEscape?: () => void;
   readonly children: React.ReactNode;
   /** 宽一点的弹窗（模型注册表、MCP）用这个。 */
   readonly wide?: boolean;
 }
 
-export function Modal({ title, onClose, children, wide = false }: ModalProps): JSX.Element {
+export function Modal({ title, onClose, onEscape, children, wide = false }: ModalProps): JSX.Element {
   const panel = useRef<HTMLDivElement>(null);
+
+  // 回调每次渲染都是新的：放进 ref，焦点只在打开时送一次，否则外层一刷新就打断正在输入的字段。
+  const escape = useRef(onClose);
+  escape.current = onEscape ?? onClose;
 
   useEffect(() => {
     panel.current?.focus();
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.key === "Escape") onClose();
+      if (event.key === "Escape") escape.current();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [onClose]);
+  }, []);
 
   return (
     <div

@@ -43,7 +43,7 @@ const McpServerInputBaseSchema = z.object({
   target: z.string().min(1),
   args: z.array(z.string()).default([]),
   enabled: z.boolean().default(true),
-  /** 需要 OAuth 时，授权后把 token 存进 secrets.bin 的这个键。 */
+  /** 访问令牌在 secrets.bin 里的键名；由宿主填写，令牌本身不进设置文件。 */
   oauthSecretKey: z.string().optional(),
   sandbox: McpSandboxSchema.optional(),
 });
@@ -63,9 +63,16 @@ export const McpServerInputSchema = McpServerInputBaseSchema.superRefine((server
 });
 export type McpServerInput = z.infer<typeof McpServerInputSchema>;
 
+export const McpToolSummarySchema = z.object({ name: z.string(), description: z.string() });
+export type McpToolSummary = z.infer<typeof McpToolSummarySchema>;
+
 export const McpServerSchema = McpServerInputBaseSchema.extend({
   /** 最近一次连接的结果：null 表示还没连过。 */
   connected: z.boolean().nullable(),
   lastError: z.string().nullable(),
+  /** 正在连接。 */
+  connecting: z.boolean(),
+  /** 连上后服务器报告的工具；没连上或读不到时为 null。 */
+  tools: z.array(McpToolSummarySchema).nullable(),
 });
 export type McpServer = z.infer<typeof McpServerSchema>;

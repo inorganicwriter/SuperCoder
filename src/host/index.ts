@@ -760,6 +760,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
     return {};
   });
   router.register("model.test", (params) => models.test(params.id));
+  router.register("model.available", (params) => models.available(params));
 
   // —— capsule ——
   router.register("capsule.list", (params) =>
@@ -802,9 +803,14 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
   // —— mcp ——
   router.register("mcp.list", () => mcp.list());
   router.register("mcp.add", (params) => {
-    mcp.add(params.server);
+    mcp.add(params.server, params.token);
     return {};
   });
+  router.register("mcp.update", async (params) => {
+    await mcp.update(params.server, params.token);
+    return {};
+  });
+  router.register("mcp.connect", (params) => mcp.startConnect(params.id));
   router.register("mcp.remove", async (params) => {
     await mcp.remove(params.id);
     return {};
@@ -940,7 +946,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
 /** 方法数量变化时同步检查协议与注册面。 */
 function assertMethodCount(): void {
   const count = Object.keys(METHODS).length;
-  if (count !== 53) throw new Error(`RPC 方法数量应为 53，实际 ${count}`);
+  if (count !== 56) throw new Error(`RPC 方法数量应为 56，实际 ${count}`);
 }
 
 /** 诊断包：脱敏设置 + 会话日志 + 说明；不含任何密钥。 */

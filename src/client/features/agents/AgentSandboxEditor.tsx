@@ -3,7 +3,6 @@ import type { ProviderStatus } from "../../../shared/domain/provider.js";
 import {
   AgentSandboxProfileSchema,
   DEFAULT_AGENT_SANDBOX_PROFILE,
-  ENV_KEY_PATTERN,
   isSensitiveEnvKey,
   type AgentSandboxProfile,
   type DockerMount,
@@ -13,9 +12,12 @@ import {
   type WorkspaceIsolation,
 } from "../../../shared/domain/sandbox.js";
 import { t } from "../../locale/index.js";
-import { Select } from "../../render/Select.js";
+import { Select, type SelectOption } from "../../render/Select.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
-import styles from "./agents.module.css";
+import { useUnsaved } from "../settings/guard.js";
+import { SecretChips } from "../settings/parts.js";
+import styles from "../settings/rows.module.css";
+import { formatEnv, parseEnv } from "../settings/text.js";
 
 interface DraftState {
   mode: NetworkMode;
@@ -89,9 +91,7 @@ function toDraft(profile: AgentSandboxProfile): DraftState {
     denylistText: profile.network.denylist.join(", "),
     auditOutbound: profile.network.auditOutbound === true,
     isolation: profile.workspace.isolation,
-    envText: Object.entries(profile.env.set)
-      .map(([key, value]) => `${key}=${value}`)
-      .join("\n"),
+    envText: formatEnv(profile.env.set),
     secretKeys: [...profile.env.secretKeys],
     unsetText: profile.env.unset.join(", "),
     prependPathText: profile.env.prependPath.join("\n"),
@@ -116,23 +116,11 @@ function buildProfileFromDraft(
     secretValues[key] = "";
   }
 
-  for (const rawLine of draft.envText.split(/\r?\n/)) {
-    const line = rawLine.trim();
-    if (line === "" || line.startsWith("#")) continue;
-    const eq = line.indexOf("=");
-    if (eq <= 0) {
-      return { ok: false, message: `${t("agent.sandboxInvalid")} (${line})` };
-    }
-    const key = line.slice(0, eq).trim();
-    const value = line.slice(eq + 1);
-    if (!ENV_KEY_PATTERN.test(key)) {
-      return { ok: false, message: `${t("agent.sandboxInvalid")} (${key})` };
-    }
-    if (isSensitiveEnvKey(key)) {
-      secretValues[key] = value;
-    } else {
-      plainSet[key] = value;
-    }
+  const parsedEnv = parseEnv(draft.envText);
+  if (!parsedEnv.ok) return { ok: false, message: t("settings.envInvalid").replace("{line}", parsedEnv.line) };
+  for (const [key, value] of Object.entries(parsedEnv.env)) {
+    if (isSensitiveEnvKey(key)) secretValues[key] = value;
+    else plainSet[key] = value;
   }
 
   let backend: AgentSandboxProfile["backend"] = { kind: "process" };
@@ -196,507 +184,295 @@ function buildProfileFromDraft(
   return { ok: true, sandbox: parsed.data, secretValues };
 }
 
+interface TextProps {
+  readonly label: string;
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly placeholder?: string;
+  readonly hint?: string;
+  readonly multiline?: boolean;
+}
+
+function Text({ label, value, onChange, placeholder, hint, multiline = false }: TextProps): JSX.Element {
+  return (
+    <label className={styles.field}>
+      <span>{label}</span>
+      {multiline ? (
+        <textarea rows={2} spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      ) : (
+        <input spellCheck={false} value={value} placeholder={placeholder} onChange={(event) => onChange(event.target.value)} />
+      )}
+      {hint === undefined ? null : <span className={styles.hint}>{hint}</span>}
+    </label>
+  );
+}
+
+function Check({ label, checked, onChange }: { readonly label: string; readonly checked: boolean; readonly onChange: (next: boolean) => void }): JSX.Element {
+  return (
+    <label className={styles.checkbox}>
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} />
+      <span>{label}</span>
+    </label>
+  );
+}
+
+function Choice({ label, value, options, onChange, disabled = false }: {
+  readonly label: string;
+  readonly value: string;
+  readonly options: readonly SelectOption[];
+  readonly onChange: (value: string) => void;
+  readonly disabled?: boolean;
+}): JSX.Element {
+  return (
+    <div className={styles.field}>
+      <span>{label}</span>
+      <Select value={value} disabled={disabled} ariaLabel={label} options={options} onChange={onChange} />
+    </div>
+  );
+}
+
+type Scope = "global" | "workspace";
+
 export function AgentSandboxEditor({ agent }: { readonly agent: ProviderStatus }): JSX.Element {
   const store = useStore();
   const { activeWorkspaceId } = useClientState();
   const savedProfile = agent.sandbox ?? DEFAULT_AGENT_SANDBOX_PROFILE;
-  const savedScope = agent.sandboxScope ?? "global";
+  const savedScope: Scope = activeWorkspaceId === "" ? "global" : (agent.sandboxScope ?? "global");
   const savedKey = JSON.stringify(savedProfile);
   const capabilities = agent.sandboxCapabilities ?? { env: true, network: true, worktree: true, docker: false };
   const processUnsupported = !capabilities.network && !capabilities.env;
-  const dockerAvailable = capabilities.docker === true;
 
-  const [scope, setScope] = useState<"global" | "workspace">(() =>
-    activeWorkspaceId === "" ? "global" : savedScope,
-  );
+  const [scope, setScope] = useState<Scope>(savedScope);
   const [draft, setDraft] = useState<DraftState>(() => toDraft(savedProfile));
   const [removedSecrets, setRemovedSecrets] = useState<string[]>([]);
+  /** 保存成功后加一：只换了某个密钥的值时配置本身没变，也要把明文从表单里清掉。 */
+  const [revision, setRevision] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [savedFlag, setSavedFlag] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
+  const [asking, setAsking] = useState<"reset" | "inherit" | null>(null);
   const [localError, setLocalError] = useState<string | null>(null);
-  const [testUrl, setTestUrl] = useState<string>("");
+  const [testUrl, setTestUrl] = useState("");
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<SandboxTestResult | null>(null);
 
   useEffect(() => {
-    setScope(activeWorkspaceId === "" ? "global" : savedScope);
+    setScope(savedScope);
     setDraft(toDraft(JSON.parse(savedKey) as AgentSandboxProfile));
     setRemovedSecrets([]);
     setLocalError(null);
-  }, [savedKey, savedScope, activeWorkspaceId]);
+  }, [savedKey, savedScope, activeWorkspaceId, revision]);
 
-  const handleSave = async (): Promise<void> => {
+  const dirty = scope !== savedScope || JSON.stringify(draft) !== JSON.stringify(toDraft(savedProfile));
+  useUnsaved(dirty);
+
+  const set = (part: Partial<DraftState>): void => {
+    setJustSaved(false);
     setLocalError(null);
-    setSavedFlag(false);
+    setDraft((prev) => ({ ...prev, ...part }));
+  };
+  const workspaceOption = scope === "workspace" && activeWorkspaceId !== "" ? { workspaceId: activeWorkspaceId } : undefined;
+
+  const write = async (action: () => Promise<boolean>): Promise<void> => {
+    setSaving(true);
+    const ok = await action();
+    setSaving(false);
+    if (!ok) return;
+    setAsking(null);
+    setJustSaved(true);
+    setRevision((n) => n + 1);
+  };
+
+  const handleSave = (): void => {
     const built = buildProfileFromDraft(draft, removedSecrets);
-    if (!built.ok) {
-      setLocalError(built.message);
-      return;
-    }
-    setSaving(true);
-    const workspaceOption = scope === "workspace" && activeWorkspaceId !== "" ? { workspaceId: activeWorkspaceId } : undefined;
-    const ok = await store.setAgentSandbox(agent.id, built.sandbox, built.secretValues, workspaceOption);
-    setSaving(false);
-    if (ok) {
-      setRemovedSecrets([]);
-      setSavedFlag(true);
-    }
+    if (!built.ok) return setLocalError(built.message);
+    void write(() => store.setAgentSandbox(agent.id, built.sandbox, built.secretValues, workspaceOption));
   };
 
-  const handleReset = async (): Promise<void> => {
-    setLocalError(null);
-    setSavedFlag(false);
-    setTestResult(null);
-    const clearSecrets: Record<string, string> = {};
-    for (const key of savedProfile.env.secretKeys) clearSecrets[key] = "";
-    setSaving(true);
-    const workspaceOption = scope === "workspace" && activeWorkspaceId !== "" ? { workspaceId: activeWorkspaceId } : undefined;
-    const ok = await store.setAgentSandbox(agent.id, DEFAULT_AGENT_SANDBOX_PROFILE, clearSecrets, workspaceOption);
-    setSaving(false);
-    if (ok) {
-      setDraft(toDraft(DEFAULT_AGENT_SANDBOX_PROFILE));
-      setRemovedSecrets([]);
-      setSavedFlag(true);
-    }
+  const handleReset = (): void => {
+    const clearSecrets = Object.fromEntries(savedProfile.env.secretKeys.map((key) => [key, ""]));
+    const option = savedScope === "workspace" ? { workspaceId: activeWorkspaceId } : undefined;
+    void write(() => store.setAgentSandbox(agent.id, DEFAULT_AGENT_SANDBOX_PROFILE, clearSecrets, option));
   };
 
-  const handleClearWorkspaceOverride = async (): Promise<void> => {
-    if (activeWorkspaceId === "") return;
-    setLocalError(null);
-    setSavedFlag(false);
-    setTestResult(null);
-    setSaving(true);
-    const ok = await store.setAgentSandbox(agent.id, DEFAULT_AGENT_SANDBOX_PROFILE, undefined, {
-      workspaceId: activeWorkspaceId,
-      clearWorkspaceOverride: true,
-    });
-    setSaving(false);
-    if (ok) {
-      setRemovedSecrets([]);
-      setSavedFlag(true);
-    }
+  const handleInherit = (): void => {
+    void write(() =>
+      store.setAgentSandbox(agent.id, DEFAULT_AGENT_SANDBOX_PROFILE, undefined, { workspaceId: activeWorkspaceId, clearWorkspaceOverride: true }));
   };
 
   const handleTest = async (): Promise<void> => {
     setLocalError(null);
     const built = buildProfileFromDraft(draft, []);
-    if (!built.ok) {
-      setLocalError(built.message);
-      return;
-    }
+    if (!built.ok) return setLocalError(built.message);
     setTesting(true);
-    const targetWorkspace = scope === "workspace" && activeWorkspaceId !== "" ? activeWorkspaceId : undefined;
-    const result = await store.testAgentSandbox(agent.id, testUrl.trim(), built.sandbox, targetWorkspace);
+    const result = await store.testAgentSandbox(agent.id, testUrl.trim(), built.sandbox, workspaceOption?.workspaceId);
     setTesting(false);
     if (result !== null) setTestResult(result);
   };
 
+  const docker = draft.backendKind === "docker";
+  const online = draft.mode !== "offline";
+  const changed = savedKey !== JSON.stringify(DEFAULT_AGENT_SANDBOX_PROFILE);
+
   return (
-    <div className={styles.sandboxBox}>
-      <div className={styles.sandboxHeader}>
-        <span className={styles.sandboxTitle}>{t("agent.sandboxTitle")}</span>
-        {activeWorkspaceId !== "" ? (
-          <div className={styles.sandboxHeaderRight}>
-            {savedScope === "workspace" ? (
-              <>
-                <span className={styles.via}>{t("agent.sandboxScopeBadge")}</span>
-                <button
-                  type="button"
-                  className={styles.link}
-                  disabled={saving}
-                  onClick={() => void handleClearWorkspaceOverride()}
-                >
-                  {t("agent.sandboxClearOverride")}
-                </button>
-              </>
-            ) : (
-              <Select
-                value={scope}
-                ariaLabel={t("agent.sandboxScopeGlobal")}
-                options={[
-                  { value: "global", label: t("agent.sandboxScopeGlobal") },
-                  { value: "workspace", label: t("agent.sandboxScopeWorkspace") },
-                ]}
-                onChange={(next) => {
-                  setSavedFlag(false);
-                  setScope(next as "global" | "workspace");
-                }}
-              />
-            )}
-          </div>
-        ) : null}
-      </div>
+    <>
+      {activeWorkspaceId === "" ? null : (
+        <section className={styles.section}>
+          {savedScope === "workspace" ? (
+            <div className={styles.sectionHead}>
+              <span className={styles.hint}>{t("agent.sandboxScopeBadge")}</span>
+              <button type="button" className={styles.textButton} disabled={saving} onClick={() => setAsking("inherit")}>{t("agent.sandboxClearOverride")}</button>
+            </div>
+          ) : (
+            <Choice
+              label={t("agent.sandboxScope")}
+              value={scope}
+              options={[{ value: "global", label: t("agent.sandboxScopeGlobal") }, { value: "workspace", label: t("agent.sandboxScopeWorkspace") }]}
+              onChange={(next) => { setJustSaved(false); setScope(next as Scope); }}
+            />
+          )}
+        </section>
+      )}
 
-      {processUnsupported ? (
-        <p className={styles.hint}>{capabilities.note ?? t("agent.sandboxUnsupported")}</p>
-      ) : null}
-
-      <div className={styles.fields}>
-        <div className={styles.field}>
-          <span>{t("agent.networkMode")}</span>
-          <Select
+      {processUnsupported ? <p className={styles.notice}>{capabilities.note ?? t("agent.sandboxUnsupported")}</p> : (
+        <section className={styles.section}>
+          <h4 className={styles.sectionTitle}>{t("agent.sectionNetwork")}</h4>
+          <Choice
+            label={t("agent.networkMode")}
             value={draft.mode}
-            disabled={processUnsupported}
-            ariaLabel={t("agent.networkMode")}
             options={[
               { value: "inherit", label: t("agent.netInherit") },
               { value: "direct", label: t("agent.netDirect") },
               { value: "proxy", label: t("agent.netProxy") },
               { value: "offline", label: t("agent.netOffline") },
             ]}
-            onChange={(next) => {
-              setSavedFlag(false);
-              setDraft((prev) => ({ ...prev, mode: next as NetworkMode }));
-            }}
+            onChange={(next) => set({ mode: next as NetworkMode })}
           />
-        </div>
+          {draft.mode === "proxy" ? <Text label={t("agent.proxyUrl")} value={draft.proxyUrl} placeholder={t("agent.proxyUrlPlaceholder")} onChange={(proxyUrl) => set({ proxyUrl })} /> : null}
+          {online ? (
+            <details>
+              <summary className={styles.detailsSummary}>{t("agent.networkRules")}</summary>
+              <div className={`${styles.form} ${styles.detailsBody}`}>
+                <div className={styles.grid}>
+                  <Text label={t("agent.allowlist")} value={draft.allowlistText} placeholder={t("agent.allowlistPlaceholder")} onChange={(allowlistText) => set({ allowlistText })} />
+                  <Text label={t("agent.denylist")} value={draft.denylistText} placeholder={t("agent.denylistPlaceholder")} onChange={(denylistText) => set({ denylistText })} />
+                  <Text label={t("agent.noProxy")} value={draft.noProxyText} placeholder={t("agent.noProxyPlaceholder")} onChange={(noProxyText) => set({ noProxyText })} />
+                  <Text label={t("agent.caCertPath")} value={draft.caCertPath} placeholder={t("agent.caCertPlaceholder")} onChange={(caCertPath) => set({ caCertPath })} />
+                </div>
+                <Check label={t("agent.auditOutbound")} checked={draft.auditOutbound} onChange={(auditOutbound) => set({ auditOutbound })} />
+              </div>
+            </details>
+          ) : null}
+          <div className={styles.field}>
+            <span>{t("agent.sandboxTestUrl")}</span>
+            <div className={styles.inline}>
+              <input value={testUrl} aria-label={t("agent.sandboxTestUrl")} placeholder="https://" onChange={(event) => { setTestUrl(event.target.value); setTestResult(null); }} />
+              <button type="button" className={styles.secondary} disabled={testing || testUrl.trim() === ""} onClick={() => void handleTest()}>
+                {testing ? t("agent.sandboxTesting") : t("agent.sandboxTestBtn")}
+              </button>
+            </div>
+            {testResult === null ? null : <span role="status" className={`${styles.status} ${testResult.ok ? styles.ok : styles.bad}`}>{testResult.message}</span>}
+          </div>
+        </section>
+      )}
 
-        <div className={styles.field}>
-          <span>{t("agent.workspaceIsolation")}</span>
-          <Select
+      {capabilities.worktree || !processUnsupported ? (
+        <section className={styles.section}>
+          <h4 className={styles.sectionTitle}>{t("agent.sectionRuntime")}</h4>
+          <Choice
+            label={t("agent.workspaceIsolation")}
             value={draft.isolation}
             disabled={!capabilities.worktree}
-            ariaLabel={t("agent.workspaceIsolation")}
-            options={[
-              { value: "shared", label: t("agent.isolationShared") },
-              { value: "worktree", label: t("agent.isolationWorktree") },
-            ]}
-            onChange={(next) => {
-              setSavedFlag(false);
-              setDraft((prev) => ({ ...prev, isolation: next as WorkspaceIsolation }));
-            }}
+            options={[{ value: "shared", label: t("agent.isolationShared") }, { value: "worktree", label: t("agent.isolationWorktree") }]}
+            onChange={(next) => set({ isolation: next as WorkspaceIsolation })}
           />
-        </div>
-      </div>
-
-      {!processUnsupported && draft.mode === "proxy" ? (
-        <label className={styles.field}>
-          <span>{t("agent.proxyUrl")}</span>
-          <input
-            type="text"
-            className={styles.input}
-            value={draft.proxyUrl}
-            placeholder={t("agent.proxyUrlPlaceholder")}
-            onChange={(event) => {
-              setSavedFlag(false);
-              setDraft((prev) => ({ ...prev, proxyUrl: event.target.value }));
-            }}
-          />
-        </label>
-      ) : null}
-
-      {!processUnsupported ? (
-        <>
-          <div className={styles.fields}>
-            <div className={styles.field}>
-              <span>{t("agent.backendLabel")}</span>
-              <Select
-                value={draft.backendKind}
-                disabled={processUnsupported}
-                ariaLabel={t("agent.backendLabel")}
-                options={[
-                  { value: "process", label: t("agent.backendProcess") },
-                  ...(dockerAvailable || draft.backendKind === "docker"
-                    ? [{ value: "docker", label: t("agent.backendDocker") }]
-                    : []),
-                ]}
-                onChange={(next) => {
-                  setSavedFlag(false);
-                  setDraft((prev) => ({ ...prev, backendKind: next as "process" | "docker" }));
-                }}
-              />
-            </div>
-
-            {draft.backendKind === "docker" ? (
-              <div className={styles.field}>
-                <span>{t("agent.dockerNetwork")}</span>
-                <Select
-                  value={draft.dockerNetwork}
-                  ariaLabel={t("agent.dockerNetwork")}
-                  options={[
-                    { value: "proxy-only", label: t("agent.dockerNetProxyOnly") },
-                    { value: "bridge", label: t("agent.dockerNetBridge") },
-                    { value: "none", label: t("agent.dockerNetNone") },
-                  ]}
-                  onChange={(next) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, dockerNetwork: next as DockerNetworkIsolation }));
-                  }}
-                />
-              </div>
-            ) : null}
-          </div>
-
-          {draft.backendKind === "docker" ? (
+          {!processUnsupported && (capabilities.docker === true || docker) ? (
+            <Choice
+              label={t("agent.backendLabel")}
+              value={draft.backendKind}
+              options={[{ value: "process", label: t("agent.backendProcess") }, { value: "docker", label: t("agent.backendDocker") }]}
+              onChange={(next) => set({ backendKind: next as DraftState["backendKind"] })}
+            />
+          ) : null}
+          {!processUnsupported && docker ? (
             <>
-              <label className={styles.field}>
-                <span>{t("agent.dockerImage")}</span>
-                <input
-                  type="text"
-                  className={styles.input}
-                  value={draft.dockerImage}
-                  placeholder={t("agent.dockerImagePlaceholder")}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, dockerImage: event.target.value }));
-                  }}
-                />
-              </label>
-
-              <div className={styles.fields}>
-                <label className={styles.field}>
-                  <span>{t("agent.dockerMemory")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.dockerMemory}
-                    placeholder={t("agent.dockerMemoryPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, dockerMemory: event.target.value }));
-                    }}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>{t("agent.dockerCpus")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.dockerCpus}
-                    placeholder={t("agent.dockerCpusPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, dockerCpus: event.target.value }));
-                    }}
-                  />
-                </label>
-              </div>
-
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={draft.dockerReadOnlyRoot}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, dockerReadOnlyRoot: event.target.checked }));
-                  }}
-                />
-                <span>{t("agent.dockerReadOnlyRoot")}</span>
-              </label>
-
-              <label className={styles.field}>
-                <span>{t("agent.dockerMounts")}</span>
-                <textarea
-                  className={styles.textarea}
-                  rows={2}
-                  value={draft.dockerMountsText}
-                  placeholder={t("agent.dockerMountsPlaceholder")}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, dockerMountsText: event.target.value }));
-                  }}
-                />
-                <span className={styles.hint}>{t("agent.dockerHint")}</span>
-              </label>
+              <Text label={t("agent.dockerImage")} value={draft.dockerImage} placeholder={t("agent.dockerImagePlaceholder")} hint={t("agent.dockerHint")} onChange={(dockerImage) => set({ dockerImage })} />
+              <Choice
+                label={t("agent.dockerNetwork")}
+                value={draft.dockerNetwork}
+                options={[
+                  { value: "proxy-only", label: t("agent.dockerNetProxyOnly") },
+                  { value: "bridge", label: t("agent.dockerNetBridge") },
+                  { value: "none", label: t("agent.dockerNetNone") },
+                ]}
+                onChange={(next) => set({ dockerNetwork: next as DockerNetworkIsolation })}
+              />
+              <details>
+                <summary className={styles.detailsSummary}>{t("agent.dockerLimits")}</summary>
+                <div className={`${styles.form} ${styles.detailsBody}`}>
+                  <div className={styles.grid}>
+                    <Text label={t("agent.dockerMemory")} value={draft.dockerMemory} onChange={(dockerMemory) => set({ dockerMemory })} />
+                    <Text label={t("agent.dockerCpus")} value={draft.dockerCpus} onChange={(dockerCpus) => set({ dockerCpus })} />
+                  </div>
+                  <Text label={t("agent.dockerMounts")} value={draft.dockerMountsText} placeholder="host:container[:ro|rw]" multiline onChange={(dockerMountsText) => set({ dockerMountsText })} />
+                  <Check label={t("agent.dockerReadOnlyRoot")} checked={draft.dockerReadOnlyRoot} onChange={(dockerReadOnlyRoot) => set({ dockerReadOnlyRoot })} />
+                </div>
+              </details>
             </>
           ) : null}
-
-          <details className={styles.advancedDetails}>
-            <summary className={styles.advancedSummary}>{t("agent.sandboxAdvanced")}</summary>
-            <div className={styles.advancedBody}>
-              {draft.mode !== "offline" ? (
-                <div className={styles.fields}>
-                  <label className={styles.field}>
-                    <span>{t("agent.noProxy")}</span>
-                    <input
-                      type="text"
-                      className={styles.input}
-                      value={draft.noProxyText}
-                      placeholder={t("agent.noProxyPlaceholder")}
-                      onChange={(event) => {
-                        setSavedFlag(false);
-                        setDraft((prev) => ({ ...prev, noProxyText: event.target.value }));
-                      }}
-                    />
-                  </label>
-                  <label className={styles.field}>
-                    <span>{t("agent.caCertPath")}</span>
-                    <input
-                      type="text"
-                      className={styles.input}
-                      value={draft.caCertPath}
-                      placeholder={t("agent.caCertPlaceholder")}
-                      onChange={(event) => {
-                        setSavedFlag(false);
-                        setDraft((prev) => ({ ...prev, caCertPath: event.target.value }));
-                      }}
-                    />
-                  </label>
-                </div>
-              ) : null}
-
-              <div className={styles.fields}>
-                <label className={styles.field}>
-                  <span>{t("agent.allowlist")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.allowlistText}
-                    placeholder={t("agent.allowlistPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, allowlistText: event.target.value }));
-                    }}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>{t("agent.denylist")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.denylistText}
-                    placeholder={t("agent.denylistPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, denylistText: event.target.value }));
-                    }}
-                  />
-                </label>
-              </div>
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={draft.auditOutbound}
-                  disabled={draft.mode === "offline"}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, auditOutbound: event.target.checked }));
-                  }}
-                />
-                <span>{t("agent.auditOutbound")}</span>
-              </label>
-
-              <label className={styles.field}>
-                <span>{t("agent.envVars")}</span>
-                <textarea
-                  className={styles.textarea}
-                  rows={2}
-                  value={draft.envText}
-                  placeholder={t("agent.envVarsPlaceholder")}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, envText: event.target.value }));
-                  }}
-                />
-                <span className={styles.hint}>{t("agent.envVarsHint")}</span>
-              </label>
-
-              {draft.secretKeys.length > 0 ? (
-                <div className={styles.field}>
-                  <span>{t("agent.envSecrets")}</span>
-                  <div className={styles.chipRow}>
-                    {draft.secretKeys.map((key) => (
-                      <span key={key} className={styles.secretChip}>
-                        <code>{key}</code>
-                        <button
-                          type="button"
-                          className={styles.chipRemove}
-                          aria-label={`${t("action.remove")} ${key}`}
-                          onClick={() => {
-                            setSavedFlag(false);
-                            setRemovedSecrets((prev) => (prev.includes(key) ? prev : [...prev, key]));
-                            setDraft((prev) => ({
-                              ...prev,
-                              secretKeys: prev.secretKeys.filter((item) => item !== key),
-                            }));
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                </div>
-              ) : null}
-
-              <div className={styles.fields}>
-                <label className={styles.field}>
-                  <span>{t("agent.envUnset")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.unsetText}
-                    placeholder={t("agent.envUnsetPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, unsetText: event.target.value }));
-                    }}
-                  />
-                </label>
-                <label className={styles.field}>
-                  <span>{t("agent.envPath")}</span>
-                  <input
-                    type="text"
-                    className={styles.input}
-                    value={draft.prependPathText}
-                    placeholder={t("agent.envPathPlaceholder")}
-                    onChange={(event) => {
-                      setSavedFlag(false);
-                      setDraft((prev) => ({ ...prev, prependPathText: event.target.value }));
-                    }}
-                  />
-                </label>
-              </div>
-
-              <label className={styles.checkboxRow}>
-                <input
-                  type="checkbox"
-                  checked={draft.isolatedHome}
-                  onChange={(event) => {
-                    setSavedFlag(false);
-                    setDraft((prev) => ({ ...prev, isolatedHome: event.target.checked }));
-                  }}
-                />
-                <span>{t("agent.isolatedHome")}</span>
-              </label>
-            </div>
-          </details>
-
-          <div className={styles.testRow}>
-            <input
-              type="text"
-              className={styles.input}
-              aria-label={t("agent.sandboxTestUrl")}
-              placeholder={t("agent.sandboxTestUrlPlaceholder")}
-              value={testUrl}
-              onChange={(event) => setTestUrl(event.target.value)}
-            />
-            <button
-              type="button"
-              className={styles.secondaryBtn}
-              disabled={testing || testUrl.trim() === ""}
-              onClick={() => void handleTest()}
-            >
-              {testing ? t("agent.sandboxTesting") : t("agent.sandboxTestBtn")}
-            </button>
-          </div>
-          {testResult !== null ? (
-            <p className={testResult.ok ? styles.testOk : styles.testFail}>{testResult.message}</p>
-          ) : null}
-        </>
+        </section>
       ) : null}
 
-      {localError !== null ? <p className={styles.testFail}>{localError}</p> : null}
+      {processUnsupported ? null : (
+        <section className={styles.section}>
+          <h4 className={styles.sectionTitle}>{t("agent.sectionEnv")}</h4>
+          <Text label={t("agent.envVars")} value={draft.envText} placeholder="KEY=VALUE" hint={t("agent.envVarsHint")} multiline onChange={(envText) => set({ envText })} />
+          <SecretChips
+            keys={draft.secretKeys}
+            onRemove={(key) => {
+              setRemovedSecrets((prev) => (prev.includes(key) ? prev : [...prev, key]));
+              set({ secretKeys: draft.secretKeys.filter((item) => item !== key) });
+            }}
+          />
+          <details>
+            <summary className={styles.detailsSummary}>{t("settings.more")}</summary>
+            <div className={`${styles.form} ${styles.detailsBody}`}>
+              <Text label={t("agent.envUnset")} value={draft.unsetText} placeholder={t("agent.envUnsetPlaceholder")} onChange={(unsetText) => set({ unsetText })} />
+              <Text label={t("agent.envPath")} value={draft.prependPathText} placeholder={t("agent.envPathPlaceholder")} multiline onChange={(prependPathText) => set({ prependPathText })} />
+              <Check label={t("agent.isolatedHome")} checked={draft.isolatedHome} onChange={(isolatedHome) => set({ isolatedHome })} />
+            </div>
+          </details>
+        </section>
+      )}
 
-      <div className={styles.sandboxActions}>
-        <button type="button" className={styles.primaryBtn} disabled={saving} onClick={() => void handleSave()}>
-          {saving ? t("agent.sandboxSaving") : t("agent.sandboxSave")}
-        </button>
-        <button type="button" className={styles.secondaryBtn} disabled={saving} onClick={() => void handleReset()}>
-          {t("agent.sandboxReset")}
-        </button>
-        {savedFlag ? <span className={styles.savedNote}>{t("agent.sandboxSaved")}</span> : null}
-      </div>
-    </div>
+      {asking !== null ? (
+        <div className={styles.confirm} role="alertdialog" aria-label={t("agent.sandboxReset")}>
+          <span>{t(asking === "reset" ? "agent.sandboxResetWarning" : "agent.sandboxInheritWarning")}</span>
+          <div className={styles.confirmActions}>
+            <button type="button" className={styles.secondary} autoFocus disabled={saving} onClick={() => setAsking(null)}>{t("action.cancel")}</button>
+            <button type="button" className={styles.danger} disabled={saving} onClick={asking === "reset" ? handleReset : handleInherit}>
+              {t(asking === "reset" ? "agent.sandboxReset" : "agent.sandboxClearOverride")}
+            </button>
+          </div>
+        </div>
+      ) : changed ? (
+        <div className={styles.removeRow}>
+          <button type="button" className={styles.dangerText} onClick={() => setAsking("reset")}>{t("agent.sandboxReset")}</button>
+        </div>
+      ) : null}
+
+      {dirty || justSaved ? (
+        <div className={styles.saveBar}>
+          <span role="status" className={localError === null ? styles.saveBarText : `${styles.saveBarText} ${styles.bad}`}>
+            {localError ?? t(dirty ? "settings.unsaved" : "agent.sandboxSaved")}
+          </span>
+          {dirty ? (
+            <>
+              <button type="button" className={styles.secondary} disabled={saving} onClick={() => setRevision((n) => n + 1)}>{t("settings.discard")}</button>
+              <button type="button" className={styles.primary} disabled={saving} onClick={handleSave}>{saving ? t("settings.saving") : t("action.save")}</button>
+            </>
+          ) : null}
+        </div>
+      ) : null}
+    </>
   );
 }

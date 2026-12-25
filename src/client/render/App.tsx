@@ -555,19 +555,18 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
       ) : null}
 
       {settings === null ? null : (
-        <Modal title={t("settings.title")} onClose={() => setSettings(null)} wide>
-          <SettingsModal
-            section={settings}
-            onSection={setSettings}
-            theme={theme}
-            onTheme={setTheme}
-            locale={locale}
-            onLocale={(next) => {
-              setLocale(next);
-              setLocaleState(next);
-            }}
-          />
-        </Modal>
+        <SettingsModal
+          section={settings}
+          onSection={setSettings}
+          onClose={() => setSettings(null)}
+          theme={theme}
+          onTheme={setTheme}
+          locale={locale}
+          onLocale={(next) => {
+            setLocale(next);
+            setLocaleState(next);
+          }}
+        />
       )}
 
       {modal === null ? null : (

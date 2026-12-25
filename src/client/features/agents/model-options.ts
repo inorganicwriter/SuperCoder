@@ -72,7 +72,7 @@ export function buildModelOptions(input: ModelOptionInput): SelectOption[] {
 }
 
 /** DeepSeek Harness 的原生选择是 JSON 数组字符串：`["tai","deepseek-v4.1-flash"]`。 */
-function describeSelection(selected: string): string {
+export function describeSelection(selected: string): string {
   if (selected.startsWith("profile:")) return selected.slice("profile:".length);
   const pair = /^\["([^"]+)","([^"]+)"\]$/.exec(selected);
   return pair === null ? selected : `${pair[1]}${SEPARATOR}${pair[2]}`;

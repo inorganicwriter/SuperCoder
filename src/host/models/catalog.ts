@@ -8,7 +8,7 @@
  */
 
 import { z } from "zod";
-import { ModelProfileSchema, isOfflineModel, type ModelProfile, type ModelProfileView } from "../../shared/domain/model.js";
+import { ModelProfileSchema, isOfflineModel, type AvailableModels, type ModelProfile, type ModelProfileView, type ModelProviderKind } from "../../shared/domain/model.js";
 import { fail } from "../boot/failure.js";
 import type { Settings, SettingsStore } from "../boot/config.js";
 import type { SecretStore } from "../boot/secrets.js";
@@ -94,6 +94,7 @@ export class ModelCatalog {
   }
 
   remove(id: string): void {
+    const removed = this.settings.models.find((model) => model.id === id);
     const models = this.settings.models.filter((model) => model.id !== id);
     // 删掉的若是默认档案，让剩下的第一个接任：有档案就一定有默认。
     const nextDefault =
@@ -101,6 +102,14 @@ export class ModelCatalog {
         ? (models.filter((model) => !isOfflineModel(model))[0]?.id ?? null)
         : this.settings.defaultModel;
     this.persist({ ...this.settings, models, defaultModel: nextDefault });
+    // 密钥跟着档案走：留下来的话，以后同名的新档案会不声不响地用上旧密钥。
+    if (removed !== undefined) {
+      const key = secretKeyOf(removed);
+      if (this.deps.secrets.has(key) && !models.some((model) => secretKeyOf(model) === key)) {
+        const cleared = this.deps.secrets.clear(key);
+        if (!cleared.ok) fail("storage_failed", cleared.error);
+      }
+    }
   }
 
   setDefault(id: string): void {
@@ -156,10 +165,73 @@ export class ModelCatalog {
     };
   }
 
+  /**
+   * `model.available`：读接口提供的模型名，供填表时挑选。
+   *
+   * 没填新密钥时沿用档案里存着的那把，但只发给档案原来的主机。
+   */
+  async available(input: {
+    readonly baseUrl: string;
+    readonly kind: ModelProviderKind;
+    readonly key?: string | undefined;
+    readonly id?: string | undefined;
+  }): Promise<AvailableModels> {
+    const failed = (message: string): AvailableModels => ({ ok: false, models: [], message });
+    let url: URL;
+    try {
+      url = new URL(`${input.baseUrl.trim().replace(/\/+$/, "")}/models`);
+    } catch {
+      return failed("接口地址不是合法的网址。");
+    }
+    if (url.protocol !== "https:" && url.protocol !== "http:") return failed("接口地址必须以 http:// 或 https:// 开头。");
+    const profile = input.id === undefined ? undefined : this.settings.models.find((model) => model.id === input.id);
+    const typed = input.key?.trim() ?? "";
+    const stored =
+      typed === "" && profile !== undefined && originOf(profile.baseUrl) === url.origin
+        ? this.deps.secrets.get(secretKeyOf(profile))
+        : null;
+    const key = typed === "" ? stored : typed;
+    const headers: Record<string, string> = { accept: "application/json" };
+    if (key !== null) {
+      headers["authorization"] = `Bearer ${key}`;
+      if (input.kind === "anthropic") headers["x-api-key"] = key;
+    }
+    if (input.kind === "anthropic") headers["anthropic-version"] = "2023-06-01";
+    try {
+      // 不跟随跳转：自定义的密钥请求头会被一起带到新地址。
+      const response = await (this.deps.fetchImpl ?? fetch)(url.toString(), {
+        headers,
+        redirect: "error",
+        signal: AbortSignal.timeout(15_000),
+      });
+      if (response.status === 401 || response.status === 403) {
+        return failed(`密钥没有通过验证（HTTP ${String(response.status)}）。`);
+      }
+      if (!response.ok) return failed(`这个接口没有提供模型列表（HTTP ${String(response.status)}），请直接填写模型名。`);
+      const parsed = ModelListSchema.safeParse(await response.json());
+      if (!parsed.success) return failed("这个接口没有提供模型列表，请直接填写模型名。");
+      const models = [...new Set(parsed.data.data.map((item) => item.id))].sort((left, right) => left.localeCompare(right));
+      return { ok: true, models, message: "" };
+    } catch (error) {
+      const timedOut = error instanceof Error && error.name === "TimeoutError";
+      return failed(timedOut ? "15 秒内没有响应，请检查接口地址与网络。" : "连不上这个地址，请检查接口地址与网络。");
+    }
+  }
+
   private persist(next: Settings): void {
-    const saved = this.deps.settings.save(next);
+    const saved = this.deps.settings.savePart({ models: next.models, defaultModel: next.defaultModel }, next);
     if (!saved.ok) fail("storage_failed", saved.error.message);
     this.settings = next;
+  }
+}
+
+const ModelListSchema = z.object({ data: z.array(z.object({ id: z.string().min(1) })) });
+
+function originOf(raw: string): string | null {
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return null;
   }
 }
 

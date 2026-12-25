@@ -1,18 +1,24 @@
 /**
- * 设置页。版式照 DeepSeek Harness：左边一列分区，右边是"标题 + 说明 + 字段"。
+ * 设置页：左边一列分区，右边是内容。
  *
  * 分五区：账户（版本与数据目录）、通用（外观、语言）、模型、Agent、MCP。
- * 这里只负责装内容与排版；各区自己的数据与动作仍在原面板里
- * （ModelPanel / AgentList），避免同一份逻辑两处实现。
+ * 后三区都是"列表 → 点一行进子页"，各自的数据与动作在自己的面板里；
+ * 这里负责外壳、错误条，以及离开时对未保存更改的询问。
  */
+
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import { t, type Locale } from "../../locale/index.js";
 import type { ThemeMode } from "../../theme/mode.js";
-import { AgentList, AgentRefreshButton } from "../agents/AgentList.js";
+import { Modal } from "../../render/Modal.js";
+import { AgentPanel } from "../agents/AgentPanel.js";
 import { McpPanel } from "../mcp/McpPanel.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { AccountPanel } from "../account/AccountPanel.js";
 import { ModelPanel } from "../models/ModelPanel.js";
+import { SettingsGuardContext, type SettingsGuard } from "./guard.js";
+import { PageHead } from "./parts.js";
+import rows from "./rows.module.css";
 import styles from "./settings.module.css";
 
 export type SettingsSection = "account" | "general" | "models" | "agents" | "mcp";
@@ -32,6 +38,7 @@ const SECTIONS: ReadonlyArray<{
 export interface SettingsModalProps {
   readonly section: SettingsSection;
   readonly onSection: (section: SettingsSection) => void;
+  readonly onClose: () => void;
   readonly theme: ThemeMode;
   readonly onTheme: (theme: ThemeMode) => void;
   readonly locale: Locale;
@@ -41,6 +48,7 @@ export interface SettingsModalProps {
 export function SettingsModal({
   section,
   onSection,
+  onClose,
   theme,
   onTheme,
   locale,
@@ -53,7 +61,30 @@ export function SettingsModal({
     labelKey: "settings.account",
     descKey: "settings.accountDesc",
   };
+
+  const dirty = useRef(new Set<string>());
+  const back = useRef<(() => void) | null>(null);
+  const [pending, setPending] = useState<{ readonly action: () => void } | null>(null);
+  const guard = useMemo<SettingsGuard>(() => ({
+    setDirty: (key, isDirty) => {
+      if (isDirty) dirty.current.add(key);
+      else if (dirty.current.delete(key) && dirty.current.size === 0) setPending(null);
+    },
+    setBack: (next) => { back.current = next; },
+    leave: (action) => {
+      if (dirty.current.size === 0) action();
+      else setPending({ action });
+    },
+  }), []);
+  const escape = useCallback(() => {
+    if (pending !== null) setPending(null);
+    else if (back.current !== null) back.current();
+    else guard.leave(onClose);
+  }, [guard, onClose, pending]);
+
   return (
+    <SettingsGuardContext.Provider value={guard}>
+    <Modal title={t("settings.title")} onClose={() => guard.leave(onClose)} onEscape={escape} wide>
     <div className={styles.layout}>
       <nav className={styles.nav} aria-label={t("settings.title")}>
         {SECTIONS.map((item) => (
@@ -64,7 +95,7 @@ export function SettingsModal({
               item.id === section ? `${styles.navItem} ${styles.navItemActive}` : styles.navItem
             }
             aria-current={item.id === section ? "page" : undefined}
-            onClick={() => onSection(item.id)}
+            onClick={() => { if (item.id !== section) guard.leave(() => onSection(item.id)); }}
           >
             {t(item.labelKey)}
           </button>
@@ -72,28 +103,33 @@ export function SettingsModal({
       </nav>
 
       <section className={styles.pane}>
-        <div className={styles.paneHead}>
-          <div>
-            <h3 className={styles.heading}>{t(current.labelKey)}</h3>
-            <p className={styles.desc}>{t(current.descKey)}</p>
-          </div>
-          {section === "agents" ? <AgentRefreshButton /> : null}
-        </div>
         {state.error !== null ? (
           <div className={styles.error} role="alert">
             <span>{state.error}</span>
             <button type="button" onClick={() => store.dismissError()}>{t("action.close")}</button>
           </div>
         ) : null}
+        {section === "account" || section === "general" ? <PageHead title={t(current.labelKey)} desc={t(current.descKey)} /> : null}
         {section === "account" ? <AccountPanel /> : null}
         {section === "general" ? (
           <GeneralSection theme={theme} onTheme={onTheme} locale={locale} onLocale={onLocale} />
         ) : null}
         {section === "models" ? <ModelPanel /> : null}
-        {section === "agents" ? <AgentList /> : null}
+        {section === "agents" ? <AgentPanel /> : null}
         {section === "mcp" ? <McpPanel /> : null}
+        {pending === null ? null : (
+          <div className={rows.saveBar} role="alertdialog" aria-label={t("settings.unsaved")}>
+            <span className={rows.saveBarText}>{t("settings.unsaved")}</span>
+            <button type="button" className={rows.secondary} onClick={() => { dirty.current.clear(); setPending(null); pending.action(); }}>
+              {t("settings.discard")}
+            </button>
+            <button type="button" className={rows.primary} autoFocus onClick={() => setPending(null)}>{t("settings.keepEditing")}</button>
+          </div>
+        )}
       </section>
     </div>
+    </Modal>
+    </SettingsGuardContext.Provider>
   );
 }
 

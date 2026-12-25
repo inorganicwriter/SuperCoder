@@ -9,7 +9,7 @@ import { z } from "zod";
 import { CapsuleSchema } from "../domain/capsule.js";
 import { CustomAgentSchema } from "../domain/custom-agent.js";
 import { McpServerInputSchema, McpServerSchema } from "../domain/mcp.js";
-import { ModelProfileSchema, ModelProfileViewSchema, ModelTestResultSchema } from "../domain/model.js";
+import { ModelProfileSchema, ModelProfileViewSchema, AvailableModelsSchema, ModelProviderKindSchema, ModelTestResultSchema } from "../domain/model.js";
 import { ProviderModelSchema, ProviderStatusSchema } from "../domain/provider.js";
 import { SuperagentConfigSchema } from "../domain/superagent.js";
 import {
@@ -260,6 +260,15 @@ export const METHODS = {
     params: z.object({ id: z.string() }),
     result: ModelTestResultSchema,
   },
+  "model.available": {
+    params: z.object({
+      baseUrl: z.string().min(1).max(2048),
+      kind: ModelProviderKindSchema,
+      key: z.string().max(8192).optional(),
+      id: z.string().optional(),
+    }),
+    result: AvailableModelsSchema,
+  },
 
   "capsule.list": {
     params: z.object({
@@ -289,8 +298,18 @@ export const METHODS = {
     result: z.array(McpServerSchema),
   },
   "mcp.add": {
-    params: z.object({ server: McpServerInputSchema }),
+    params: z.object({ server: McpServerInputSchema, token: z.string().max(8192).optional() }),
     result: Empty,
+  },
+  /** 按 id 替换配置。`token`：不带 = 保留原来的，null = 清除，字符串 = 换成新的。 */
+  "mcp.update": {
+    params: z.object({ server: McpServerInputSchema, token: z.string().max(8192).nullable().optional() }),
+    result: Empty,
+  },
+  /** 开始连接（或重新连接）并立刻返回：首次启动可能要下载，不能占着调用。结果看 `mcp.list`。 */
+  "mcp.connect": {
+    params: z.object({ id: z.string() }),
+    result: McpServerSchema,
   },
   "mcp.remove": {
     params: z.object({ id: z.string() }),

@@ -1,188 +1,116 @@
 /**
- * 模型面板：已配置的模型列表 + 添加表单。
+ * 模型页：列表 → 点一行进表单。
  *
- * 密钥只发 `secret.set`，从不出现在回包与日志里。
- * 列表为空时，这里是添加模型的唯一入口。
+ * 保存后立刻测一次，结果写在那一行上：能不能用不必等到发消息才知道。
+ * 密钥只发 `secret.set`，从不出现在回包与日志里；表单里只说"已保存"。
  */
 
 import { useState } from "react";
-import { OFFLINE_MODEL_ID, userModels, type ModelProfile } from "../../../shared/domain/model.js";
+import { userModels, type ModelProfileView, type ModelTestResult } from "../../../shared/domain/model.js";
 import { t } from "../../locale/index.js";
-import { Select } from "../../render/Select.js";
+import { Icon } from "../../render/Icon.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
+import { PageHead } from "../settings/parts.js";
 import styles from "../settings/rows.module.css";
-
-interface Draft {
-  label: string;
-  kind: ModelProfile["kind"];
-  baseUrl: string;
-  model: string;
-  key: string;
-  /** 选中的供应商预设；只影响表单预填，不进档案。 */
-  preset: string;
-}
-
-/** 常见供应商预设（只填协议类型与接口基址，不预填具体模型名）。 */
-const PRESETS = [
-  { id: "", name: "Custom", kind: "openai-compatible", baseUrl: "" },
-  { id: "deepseek", name: "DeepSeek", kind: "deepseek", baseUrl: "https://api.deepseek.com" },
-  { id: "openai", name: "OpenAI", kind: "openai-compatible", baseUrl: "https://api.openai.com/v1" },
-  { id: "anthropic", name: "Anthropic", kind: "anthropic", baseUrl: "https://api.anthropic.com" },
-  { id: "google", name: "Google Gemini", kind: "openai-compatible", baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai" },
-  { id: "openrouter", name: "OpenRouter", kind: "openai-compatible", baseUrl: "https://openrouter.ai/api/v1" },
-  { id: "moonshot", name: "Moonshot", kind: "openai-compatible", baseUrl: "https://api.moonshot.cn/v1" },
-  { id: "ollama", name: "Ollama (local)", kind: "openai-compatible", baseUrl: "http://127.0.0.1:11434/v1" },
-] as const satisfies ReadonlyArray<{ id: string; name: string; kind: ModelProfile["kind"]; baseUrl: string }>;
-
-const EMPTY_DRAFT: Draft = { label: "", kind: "openai-compatible", baseUrl: "", model: "", key: "", preset: "" };
-
-/** 档案 id 由名称派生：小写、只留字母数字与连字符，撞名时加序号。 */
-function deriveId(source: string, taken: ReadonlySet<string>): string {
-  const base = source.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "model";
-  let id = base;
-  for (let n = 2; taken.has(id); n += 1) id = `${base}-${String(n)}`;
-  return id;
-}
+import { ModelForm } from "./ModelForm.js";
 
 export function ModelPanel(): JSX.Element {
   const state = useClientState();
   const store = useStore();
   // 侧栏徽标数的是同一个集合（见 shared/domain/model.ts 的 userModels）。
   const profiles = userModels(state.models);
-  const [draft, setDraft] = useState<Draft>(EMPTY_DRAFT);
-  const [adding, setAdding] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [testing, setTesting] = useState<string | null>(null);
+  /** null = 列表；"" = 新增；其余是正在编辑的档案 id。 */
+  const [editing, setEditing] = useState<string | null>(null);
+  const [testing, setTesting] = useState<ReadonlySet<string>>(new Set());
+  const [results, setResults] = useState<Readonly<Record<string, ModelTestResult>>>({});
 
-  const showForm = adding || profiles.length === 0;
-  const canSave = draft.model.trim() !== "" && draft.baseUrl.trim() !== "";
-
-  const save = async (): Promise<void> => {
-    if (!canSave) return;
-    const label = draft.label.trim() === "" ? draft.model.trim() : draft.label.trim();
-    const profile: ModelProfile = {
-      // "mock" 是旧离线档案的保留 id，读取时会被过滤，不能分给用户的档案。
-      id: deriveId(label, new Set([OFFLINE_MODEL_ID, ...state.models.map((item) => item.id)])),
-      label,
-      kind: draft.kind,
-      baseUrl: draft.baseUrl.trim(),
-      model: draft.model.trim(),
-      structuredOutput: "none",
-      // 还没有默认模型时，新加的档案成为默认。
-      default: !profiles.some((item) => item.default),
-    };
-    const saved = await store.saveModel(profile);
-    if (saved && draft.key.trim() !== "") await store.setSecret(`model:${profile.id}`, draft.key.trim());
-    if (saved) {
-      setDraft(EMPTY_DRAFT);
-      setAdding(false);
-      setMessage(null);
-    }
+  const test = (id: string): void => {
+    setTesting((prev) => new Set(prev).add(id));
+    void store.testModel(id).then((result) => {
+      setResults((prev) => ({ ...prev, [id]: result }));
+      setTesting((prev) => {
+        const next = new Set(prev);
+        next.delete(id);
+        return next;
+      });
+    });
   };
 
+  const target = profiles.find((profile) => profile.id === editing);
+  if (editing === "" || target !== undefined) {
+    return (
+      <ModelForm
+        key={editing}
+        profile={target ?? null}
+        onBack={() => setEditing(null)}
+        onSaved={(id) => {
+          setEditing(null);
+          test(id);
+        }}
+      />
+    );
+  }
+
+  const lead = state.superagent.kind === "agent" ? state.superagent.agentId : null;
   return (
     <div className={styles.panel}>
-      {profiles.length > 0 ? (
+      <PageHead title={t("settings.models")} desc={t("settings.modelsDesc")}>
+        <button type="button" className={styles.primary} onClick={() => setEditing("")}>{t("model.add")}</button>
+      </PageHead>
+      {lead !== null && profiles.length > 0 ? (
+        <div className={styles.notice}>
+          <span>{t("model.leadByAgent").replace("{agent}", state.agents.find((agent) => agent.id === lead)?.label ?? lead)}</span>
+          <button type="button" className={styles.secondary} onClick={() => void store.setSuperagent({ kind: "model" })}>{t("model.useModel")}</button>
+        </div>
+      ) : null}
+      {profiles.length === 0 ? <p className={styles.empty}>{t("model.emptyHint")}</p> : (
         <ul className={styles.list}>
           {profiles.map((profile) => (
             <li key={profile.id} className={styles.row}>
-              <div className={styles.main}>
-                <div className={styles.titleLine}>
+              <button type="button" className={styles.open} onClick={() => setEditing(profile.id)}>
+                <span className={styles.titleLine}>
                   <span className={styles.name}>{profile.label}</span>
                   {profile.default ? <span className={styles.badge}>{t("model.default")}</span> : null}
-                  {profile.hasKey ? null : <span className={styles.warn}>{t("model.keyMissing")}</span>}
-                </div>
-                <div className={styles.meta}>
-                  {profile.model} · {profile.kind}
-                </div>
-              </div>
+                </span>
+                <span className={styles.meta}>{profile.model} · {hostOf(profile.baseUrl)}</span>
+                <ModelStatus profile={profile} testing={testing.has(profile.id)} result={results[profile.id]} />
+              </button>
               <div className={styles.actions}>
                 {profile.default ? null : (
                   <button type="button" className={styles.textButton} onClick={() => void store.saveModel({ ...profile, default: true })}>
                     {t("model.setDefault")}
                   </button>
                 )}
-                <button
-                  type="button"
-                  className={styles.textButton}
-                  disabled={testing !== null}
-                  onClick={() => {
-                    setTesting(profile.id);
-                    void store.testModel(profile.id).then(setMessage).finally(() => setTesting(null));
-                  }}
-                >
-                  {testing === profile.id ? t("model.testing") : t("action.test")}
-                </button>
-                <button type="button" className={styles.textButton} onClick={() => void store.removeModel(profile.id)}>
-                  {t("action.remove")}
-                </button>
+                {profile.hasKey ? (
+                  <button type="button" className={styles.textButton} disabled={testing.has(profile.id)} onClick={() => test(profile.id)}>
+                    {t("action.test")}
+                  </button>
+                ) : null}
               </div>
+              <span className={styles.chevron}><Icon name="forward" size={14} /></span>
             </li>
           ))}
         </ul>
-      ) : null}
-
-      {message !== null ? <p className={styles.message}>{message}</p> : null}
-
-      {showForm ? (
-        <div className={styles.form}>
-          <div className={styles.formHead}>
-            <span className={styles.formTitle}>{t("model.add")}</span>
-            {profiles.length > 0 ? (
-              <button type="button" className={styles.textButton} onClick={() => { setAdding(false); setDraft(EMPTY_DRAFT); }}>
-                {t("action.cancel")}
-              </button>
-            ) : null}
-          </div>
-          <div className={styles.grid}>
-            <div className={styles.field}>
-              <span>{t("model.provider")}</span>
-              <Select
-                value={draft.preset}
-                ariaLabel={t("model.provider")}
-                options={PRESETS.map((preset) => ({ value: preset.id, label: preset.name }))}
-                onChange={(next) => {
-                  const preset = PRESETS.find((item) => item.id === next);
-                  if (preset === undefined) return;
-                  setDraft({
-                    ...draft,
-                    preset: preset.id,
-                    kind: preset.kind,
-                    baseUrl: preset.baseUrl,
-                    model: "",
-                    label: preset.id === "" ? "" : preset.name,
-                  });
-                }}
-              />
-            </div>
-            <label className={styles.field}>
-              <span>{t("model.label")}</span>
-              <input value={draft.label} onChange={(event) => setDraft({ ...draft, label: event.target.value })} />
-            </label>
-            <label className={`${styles.field} ${styles.wide}`}>
-              <span>{t("model.baseUrl")}</span>
-              <input value={draft.baseUrl} placeholder="https://..." onChange={(event) => setDraft({ ...draft, baseUrl: event.target.value })} />
-            </label>
-            <label className={styles.field}>
-              <span>{t("model.name")}</span>
-              <input value={draft.model} onChange={(event) => setDraft({ ...draft, model: event.target.value })} />
-            </label>
-            <label className={styles.field}>
-              <span>{t("model.key")}</span>
-              <input type="password" value={draft.key} onChange={(event) => setDraft({ ...draft, key: event.target.value })} />
-            </label>
-          </div>
-          <div className={styles.formActions}>
-            <button type="button" className={styles.primary} disabled={!canSave} onClick={() => void save()}>
-              {t("action.save")}
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div>
-          <button type="button" className={styles.secondary} onClick={() => setAdding(true)}>＋ {t("model.add")}</button>
-        </div>
       )}
     </div>
   );
+}
+
+function ModelStatus({ profile, testing, result }: {
+  readonly profile: ModelProfileView;
+  readonly testing: boolean;
+  readonly result: ModelTestResult | undefined;
+}): JSX.Element | null {
+  if (testing) return <span className={styles.hint} role="status">{t("model.testing")}</span>;
+  if (!profile.hasKey) return <span className={styles.warn}>{t("model.keyMissingHint")}</span>;
+  if (result === undefined) return null;
+  return <span role="status" className={`${styles.status} ${result.ok ? styles.ok : styles.bad}`}>{result.message}</span>;
+}
+
+function hostOf(baseUrl: string): string {
+  try {
+    return new URL(baseUrl).host;
+  } catch {
+    return baseUrl;
+  }
 }

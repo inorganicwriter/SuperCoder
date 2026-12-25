@@ -55,6 +55,14 @@ export const ModelTestResultSchema = z.object({
 });
 export type ModelTestResult = z.infer<typeof ModelTestResultSchema>;
 
+/** `model.available` 的回包：接口报告的模型名；读不到时 `message` 说明原因。 */
+export const AvailableModelsSchema = z.object({
+  ok: z.boolean(),
+  models: z.array(z.string()),
+  message: z.string(),
+});
+export type AvailableModels = z.infer<typeof AvailableModelsSchema>;
+
 /**
  * 已取消的离线模型档案。
  *

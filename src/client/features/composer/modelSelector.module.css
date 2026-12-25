@@ -164,33 +164,24 @@
   font-size: 12px;
 }
 
-.remove {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex: 0 0 auto;
-  width: 22px;
-  height: 22px;
-  min-height: 0;
-  padding: 0;
-  margin-right: 8px;
+.manage {
+  width: 100%;
+  min-height: 32px;
+  margin-top: 4px;
+  padding: 0 10px;
   border: 0;
-  border-radius: 6px;
+  border-top: 1px solid var(--sc-border);
+  border-radius: 0;
   background: transparent;
-  color: var(--sc-text-faint);
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 120ms ease, background 120ms ease, color 120ms ease;
+  color: var(--sc-text-dim);
+  font-size: 13px;
+  font-weight: 400;
+  text-align: left;
 }
 
-.item:hover .remove,
-.remove:focus-visible {
-  opacity: 1;
-}
-
-.remove:hover {
+.manage:hover {
   background: var(--sc-hover);
-  color: var(--sc-danger);
+  color: var(--sc-text);
 }
 
 .empty {

@@ -1,25 +1,28 @@
-/* 设置页里的列表面板（模型、MCP）：行之间一条发丝线，动作是文字按钮，添加表单默认收起。 */
+/* 设置页的列表与子页（模型、Agent、MCP 共用）：行之间一条发丝线，点一行进子页。 */
 .panel { display: flex; flex-direction: column; gap: 16px; }
 
 .list { display: flex; flex-direction: column; margin: 0; padding: 0; border-top: 1px solid var(--sc-border); list-style: none; }
-.row { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 8px 4px; border-bottom: 1px solid var(--sc-border); }
-.main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.row { position: relative; display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 0 8px; border-bottom: 1px solid var(--sc-border); }
+.row:hover { background: color-mix(in srgb, var(--sc-text) 3%, transparent); }
+/* 整行可点：主按钮的点击区铺满整行，右侧的动作按钮叠在上面。 */
+.open { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 9px 0; border: 0; border-radius: 0; background: transparent; text-align: left; font-weight: 400; }
+.open:hover:not(:disabled) { border: 0; background: transparent; }
+.open::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.open:focus-visible { box-shadow: none; outline: none; }
+.open:focus-visible::after { box-shadow: var(--sc-focus); }
+.chevron { flex: none; display: inline-flex; color: var(--sc-text-faint); }
 .titleLine { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .name { color: var(--sc-text); font-size: 14px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .badge { padding: 0 8px; border-radius: 999px; background: var(--sc-bg-sunken); color: var(--sc-text-dim); font-size: 12px; line-height: 18px; }
 .warn { color: var(--sc-warn); font-size: 12px; }
 .meta { color: var(--sc-text-faint); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.actions { flex: none; display: flex; gap: 2px; }
+.actions { position: relative; z-index: 1; flex: none; display: flex; align-items: center; gap: 4px; }
 .actions button { flex: 0 0 auto; white-space: nowrap; }
 .textButton { min-height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--sc-text-dim); font-size: 13px; white-space: nowrap; }
 .textButton:hover:not(:disabled) { border: 0; background: var(--sc-hover); color: var(--sc-text); }
 
-.message { margin: 0; color: var(--sc-text-dim); font-size: 13px; }
-
-.form { display: flex; flex-direction: column; gap: 14px; padding: 16px; border: 1px solid var(--sc-border); border-radius: var(--sc-radius); background: var(--sc-bg); }
-.formHead { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.formTitle { color: var(--sc-text); font-size: 13px; font-weight: 500; }
+.form { display: flex; flex-direction: column; gap: 16px; }
 .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; color: var(--sc-text-dim); font-size: 12px; font-weight: 500; }
 .field input, .field select, .field textarea { width: 100%; min-width: 0; border-color: var(--sc-border); background: var(--sc-bg-raised); font-weight: 400; }
@@ -29,7 +32,7 @@
 .detailsSummary { width: fit-content; color: var(--sc-text-dim); font-size: 13px; font-weight: 500; cursor: pointer; user-select: none; }
 .detailsSummary:hover { color: var(--sc-text); }
 .detailsBody { padding-top: 4px; }
-.formActions { display: flex; justify-content: flex-end; gap: 8px; }
+.formActions { display: flex; align-items: center; gap: 8px; }
 .primary, .secondary { flex: 0 0 auto; min-height: var(--sc-control-h); padding: 0 14px; border-radius: 8px; font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .primary { border-color: var(--sc-text); background: var(--sc-text); color: var(--sc-bg-raised); }
 .primary:hover:not(:disabled) { border-color: var(--sc-text); background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg)); }
@@ -37,3 +40,72 @@
 .secondary:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-hover); }
 
 @media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+
+.pageHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+.pageTitle { margin: 0; min-width: 0; color: var(--sc-text); font-size: 16px; font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pageDesc { margin: 3px 0 0; color: var(--sc-text-dim); font-size: 13px; line-height: 1.6; }
+.pageActions { flex: none; display: flex; gap: 8px; }
+.subHead { display: flex; align-items: center; gap: 8px; margin: -2px 0 18px -6px; }
+.back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sc-text-dim); }
+.back:hover:not(:disabled) { border: 0; background: var(--sc-hover); color: var(--sc-text); }
+
+.hint { margin: 0; color: var(--sc-text-faint); font-size: 12px; font-weight: 400; line-height: 1.55; overflow-wrap: anywhere; }
+.ok { color: var(--sc-ok); }
+.bad { color: var(--sc-danger); }
+.status { font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.dot { flex: none; width: 7px; height: 7px; border-radius: 999px; background: var(--sc-border-strong); }
+.dotOk { background: var(--sc-ok); }
+.dotBad { background: var(--sc-danger); }
+.dotBusy { background: var(--sc-accent); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .dotBusy { animation: none; } }
+
+.notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 12px; border-radius: 10px; background: var(--sc-bg-sunken); color: var(--sc-text-dim); font-size: 13px; line-height: 1.5; }
+.notice button { flex: none; }
+.empty { padding: 28px 16px; border: 1px dashed var(--sc-border-strong); border-radius: var(--sc-radius); color: var(--sc-text-dim); font-size: 13px; line-height: 1.6; text-align: center; }
+
+.section { display: flex; flex-direction: column; gap: 12px; padding-top: 16px; border-top: 1px solid var(--sc-border); }
+.section:first-child { padding-top: 0; border-top: 0; }
+.sectionHead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.sectionTitle { margin: 0; color: var(--sc-text); font-size: 13px; font-weight: 600; }
+
+.choices { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice { min-height: 30px; padding: 0 12px; border: 1px solid var(--sc-border); border-radius: 999px; background: var(--sc-bg-raised); color: var(--sc-text-dim); font-size: 13px; font-weight: 400; }
+.choice:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-hover); color: var(--sc-text); }
+.choiceOn, .choiceOn:hover:not(:disabled) { border-color: var(--sc-text); background: var(--sc-bg-raised); color: var(--sc-text); font-weight: 500; }
+
+.inline { display: flex; gap: 8px; }
+.inline > input { flex: 1 1 auto; }
+.picks { display: flex; flex-direction: column; max-height: 176px; margin: 0; padding: 4px; overflow-y: auto; border: 1px solid var(--sc-border); border-radius: 8px; list-style: none; }
+.pick { width: 100%; min-height: 28px; padding: 0 8px; border: 0; background: transparent; color: var(--sc-text); font-size: 13px; font-weight: 400; text-align: left; overflow-wrap: anywhere; }
+.pick:hover:not(:disabled) { border: 0; background: var(--sc-hover); }
+
+.checkbox { display: flex; align-items: center; gap: 8px; color: var(--sc-text-dim); font-size: 13px; cursor: pointer; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 10px; border: 1px solid var(--sc-border); border-radius: 999px; font-size: 12px; font-weight: 400; }
+.chip button { display: inline-flex; min-height: 0; padding: 3px; border: 0; border-radius: 999px; background: transparent; color: var(--sc-text-faint); }
+.chip button:hover:not(:disabled) { border: 0; background: var(--sc-hover); color: var(--sc-danger); }
+
+.switch { position: relative; flex: none; width: 32px; height: 18px; min-height: 0; padding: 0; border: 0; border-radius: 999px; background: var(--sc-border-strong); transition: background 120ms; }
+.switch:hover:not(:disabled) { border: 0; background: color-mix(in srgb, var(--sc-text) 30%, transparent); }
+.switch > span { position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 999px; background: #fff; box-shadow: var(--sc-shadow-sm); transition: transform 120ms; }
+.switchOn, .switchOn:hover:not(:disabled) { background: var(--sc-ok); }
+.switchOn > span { transform: translateX(14px); }
+
+.tools { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
+.tools li { padding: 6px 0; font-size: 12px; line-height: 1.5; }
+.tools code { color: var(--sc-text); }
+.tools p { display: -webkit-box; margin: 1px 0 0; overflow: hidden; color: var(--sc-text-faint); -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+
+.dangerText { width: fit-content; min-height: 28px; padding: 0 8px; margin-left: -8px; border: 0; background: transparent; color: var(--sc-danger); font-size: 13px; }
+.dangerText:hover:not(:disabled) { border: 0; background: var(--sc-danger-soft); }
+.danger { flex: 0 0 auto; min-height: var(--sc-control-h); padding: 0 14px; border: 1px solid var(--sc-danger); border-radius: 8px; background: transparent; color: var(--sc-danger); font-size: 13px; }
+.danger:hover:not(:disabled) { border-color: var(--sc-danger); background: var(--sc-danger-soft); }
+.removeRow { padding-top: 12px; border-top: 1px solid var(--sc-border); }
+.confirm { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; border-radius: 10px; background: var(--sc-danger-soft); color: var(--sc-text); font-size: 13px; line-height: 1.5; }
+.confirmActions { flex: none; display: flex; gap: 8px; }
+
+/* 贴在右栏底部：表单再长，保存与放弃也一直看得见。 */
+.saveBar { position: sticky; bottom: -16px; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--sc-border); border-radius: 10px; background: var(--sc-bg-raised); box-shadow: var(--sc-shadow-lg); }
+.saveBarText { flex: 1 1 auto; min-width: 0; color: var(--sc-text-dim); font-size: 13px; overflow-wrap: anywhere; }
+.missing { margin-top: 8px; }

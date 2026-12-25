@@ -107,6 +107,17 @@ export class SettingsStore {
     }
   }
 
+  /**
+   * 只写自己负责的那几项，其余以磁盘上的为准。
+   *
+   * 模型目录与 MCP 注册表各自缓存一份设置；整份写回会用启动时的旧值盖掉对方刚保存的内容。
+   * `fallback` 只在文件读不出来时使用。
+   */
+  savePart(part: Partial<Settings>, fallback: Settings): LoadOutcome<Settings> {
+    const loaded = this.load();
+    return this.save({ ...(loaded.ok ? loaded.value : fallback), ...part });
+  }
+
   reset(): LoadOutcome<Settings> {
     return this.save(DEFAULT_SETTINGS);
   }

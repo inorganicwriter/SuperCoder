@@ -139,25 +139,12 @@ export function ModelSelector({ onOpenModels }: { readonly onOpenModels: () => v
                             {t("model.key")} {maskedKey(model)}
                           </span>
                         </button>
-                        {isActive ? (
-                          <span className={styles.inUse}>{t("model.inUse")}</span>
-                        ) : (
-                          <button
-                            type="button"
-                            className={styles.remove}
-                            title={t("model.remove")}
-                            aria-label={t("model.remove")}
-                            onClick={() => void store.removeModel(model.id)}
-                          >
-                            <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
-                              <path d="M2 2L8 8M8 2L2 8" />
-                            </svg>
-                          </button>
-                        )}
+                        {isActive ? <span className={styles.inUse}>{t("model.inUse")}</span> : null}
                       </li>
                     );
                   })}
                 </ul>
+                <button type="button" className={styles.manage} onClick={() => { close(); onOpenModels(); }}>{t("model.manage")}</button>
               </>
             )}
           </div>

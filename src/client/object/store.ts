@@ -10,8 +10,8 @@ import { isTransientEvent, type SessionEvent } from "../../shared/session/events
 import type { SessionSummary } from "../../shared/session/derive.js";
 import type { Capsule } from "../../shared/domain/capsule.js";
 import type { CustomAgent } from "../../shared/domain/custom-agent.js";
-import type { McpServer } from "../../shared/domain/mcp.js";
-import type { ModelProfile, ModelProfileView } from "../../shared/domain/model.js";
+import type { McpServer, McpServerInput } from "../../shared/domain/mcp.js";
+import type { AvailableModels, ModelProfile, ModelProfileView, ModelTestResult } from "../../shared/domain/model.js";
 import type { ProviderStatus } from "../../shared/domain/provider.js";
 import type { ProviderModel } from "../../shared/domain/provider.js";
 import type { AgentSandboxProfile, SandboxTestResult } from "../../shared/domain/sandbox.js";
@@ -699,7 +699,7 @@ export class ClientStore {
     }
   }
 
-  async removeCustomAgent(id: string): Promise<void> {
+  async removeCustomAgent(id: string): Promise<boolean> {
     this.clearError();
     try {
       await this.connection.rpc("agent.custom.remove", { id });
@@ -709,8 +709,10 @@ export class ClientStore {
         this.connection.rpc("superagent.get", {}).catch(() => DEFAULT_SUPERAGENT_CONFIG),
       ]);
       this.patch({ customAgents, agents, superagent });
+      return true;
     } catch (error) {
       this.fail(error);
+      return false;
     }
   }
 
@@ -816,6 +818,7 @@ export class ClientStore {
   }
 
   async saveModel(profile: ModelProfile): Promise<boolean> {
+    this.clearError();
     try {
       await this.connection.rpc("model.upsert", { profile });
     } catch (error) {
@@ -826,21 +829,32 @@ export class ClientStore {
     return true;
   }
 
-  async removeModel(id: string): Promise<void> {
+  async removeModel(id: string): Promise<boolean> {
+    this.clearError();
     try {
       await this.connection.rpc("model.remove", { id });
       await this.reloadModels();
+      return true;
     } catch (error) {
       this.fail(error);
+      return false;
     }
   }
 
-  async testModel(id: string): Promise<string> {
+  async testModel(id: string): Promise<ModelTestResult> {
     try {
-      const result = await this.connection.rpc("model.test", { id });
-      return result.message;
+      return await this.connection.rpc("model.test", { id });
     } catch (error) {
-      return error instanceof Error ? error.message : String(error);
+      return { ok: false, message: error instanceof Error ? error.message : String(error) };
+    }
+  }
+
+  /** 读接口提供的模型名；失败原因在返回值里，由表单就地显示。 */
+  async availableModels(params: MethodParams<"model.available">): Promise<AvailableModels> {
+    try {
+      return await this.connection.rpc("model.available", params);
+    } catch (error) {
+      return { ok: false, models: [], message: error instanceof Error ? error.message : String(error) };
     }
   }
 
@@ -866,38 +880,48 @@ export class ClientStore {
     return true;
   }
 
-  async addMcp(server: {
-    id: string;
-    label: string;
-    transport: "stdio" | "http";
-    target: string;
-    args: string[];
-    enabled: boolean;
-  }): Promise<void> {
+  async refreshMcp(): Promise<void> {
     try {
-      await this.connection.rpc("mcp.add", { server });
       this.patch({ servers: await this.connection.rpc("mcp.list", {}) });
     } catch (error) {
       this.fail(error);
     }
   }
 
-  async removeMcp(id: string): Promise<void> {
+  /** 新增或替换一个服务器。`token`：不带 = 不变，null = 清除，字符串 = 换新的。 */
+  async saveMcp(server: McpServerInput, isNew: boolean, token?: string | null): Promise<boolean> {
+    this.clearError();
+    try {
+      if (isNew) await this.connection.rpc("mcp.add", { server, ...(typeof token === "string" ? { token } : {}) });
+      else await this.connection.rpc("mcp.update", { server, ...(token === undefined ? {} : { token }) });
+    } catch (error) {
+      this.fail(error);
+      return false;
+    }
+    await this.refreshMcp();
+    return true;
+  }
+
+  /** 开始连接（或重连）；结果由 MCP 页轮询列表得到。 */
+  async connectMcp(id: string): Promise<void> {
+    try {
+      await this.connection.rpc("mcp.connect", { id });
+    } catch (error) {
+      this.fail(error);
+    }
+    await this.refreshMcp();
+  }
+
+  async removeMcp(id: string): Promise<boolean> {
+    this.clearError();
     try {
       await this.connection.rpc("mcp.remove", { id });
-      this.patch({ servers: await this.connection.rpc("mcp.list", {}) });
     } catch (error) {
       this.fail(error);
+      return false;
     }
-  }
-
-  async authorizeMcp(id: string): Promise<string> {
-    try {
-      const result = await this.connection.rpc("mcp.auth", { id });
-      return result.url;
-    } catch (error) {
-      return error instanceof Error ? error.message : String(error);
-    }
+    await this.refreshMcp();
+    return true;
   }
 
   async exportDiagnostics(): Promise<string> {
