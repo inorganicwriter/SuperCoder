@@ -139,20 +139,22 @@ sequenceDiagram
 
     User->>Host: Dispatch task requiring edits
     Host->>Workspace: Acquire exclusive write lock
-    Host->>Workspace: Create baseline snapshot (file mtimes & sizes)
+    Host->>Workspace: Record file snapshot & full Git baseline (refs/supercoder/baselines)
     Host->>Agent: Execute mutation task
     Agent->>Workspace: Modify source files
     Agent-->>Host: Execution completed
     Host->>Workspace: Release write lock
     Note over User,Host: If results are unsatisfactory:
-    User->>Host: Request rewind to snapshot
-    Host->>Workspace: Diff against snapshot & Git checkout HEAD
-    Workspace-->>Host: Uncommitted changes reverted cleanly
+    User->>Host: Request rewind preview
+    Host->>Workspace: Compare current files with the baseline
+    Host-->>User: Files to restore, delete, or leave as is
+    User->>Host: Confirm
+    Host->>Workspace: Restore from the baseline & delete added files
 ```
 
 1. **Exclusive Write Locks**: Prevents concurrent write jobs from overlapping in the same directory.
 2. **Fast Snapshots**: Records filesystem stat metadata (`mtime` + `size`) across thousands of files in sub-second timeframes.
-3. **Git-Powered Rollback**: Instead of brittle custom diff engines, rewind operations leverage Git primitives to reliably restore modified files back to the exact pre-turn state.
+3. **Git-Powered Rollback**: Before each write task, the full working tree (including uncommitted and untracked files) is stored as a Git commit under `refs/supercoder/baselines/`, without touching the user's index, stash, or branches. Rewind restores from that baseline after the user confirms the file list. It is refused while a turn or task is running in the workspace, or when the baseline is missing. Git-ignored files and existing commits are left as they are.
 
 ---
 

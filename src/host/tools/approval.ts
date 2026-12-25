@@ -3,6 +3,8 @@
  *
  * 规则：
  * - 写操作默认每次问；用户可用 `remember: "turn" | "workspace"` 免问
+ * - 免问只对"同一会话（turn）或同一工作区（workspace）里、同一工具的同样内容"生效，
+ *   "同样内容"怎么算见 approval-subject.ts
  * - 免问范围只在本次运行内有效：重启后重新问（不会把"同意"永久写进磁盘）
  * - 被拒或超时都记 `denied`；`denied` 与 `error` 分开，因为那是人做的决定
  */
@@ -11,6 +13,7 @@ import { randomUUID } from "node:crypto";
 import type { SessionHandle } from "../session/handle.js";
 import type { Logger } from "../boot/logger.js";
 import type { ApprovalPolicy } from "../boot/config.js";
+import type { ApprovalSubject } from "./approval-subject.js";
 
 export const APPROVAL_TIMEOUT_MS = 10 * 60 * 1000;
 
@@ -26,6 +29,7 @@ export interface ApprovalOutcome {
 interface PendingApproval {
   readonly callId: string;
   readonly toolName: string;
+  readonly subject: ApprovalSubject;
   readonly session: SessionHandle;
   readonly resolve: (outcome: ApprovalOutcome) => void;
   readonly timer: NodeJS.Timeout;
@@ -35,29 +39,40 @@ export interface AskInput {
   readonly session: SessionHandle;
   readonly callId: string;
   readonly toolName: string;
+  readonly subject: ApprovalSubject;
   readonly signal: AbortSignal;
+}
+
+type ApprovalTarget = Pick<AskInput, "session" | "toolName" | "subject">;
+
+function rememberKey(target: ApprovalTarget): string {
+  return JSON.stringify([target.toolName, target.subject.key]);
 }
 
 export class ApprovalBroker {
   private readonly pending = new Map<string, PendingApproval>();
+  /** 外层键：turn 用会话 id，workspace 用工作区 id。 */
   private readonly remembered = {
-    turn: new Set<string>(),
-    workspace: new Set<string>(),
+    turn: new Map<string, Set<string>>(),
+    workspace: new Map<string, Set<string>>(),
   };
 
   constructor(private readonly logger: Logger) {}
 
   /** 策略与免问记录共同决定要不要给人看。 */
-  needsApproval(toolName: string, mutating: boolean, policy: ApprovalPolicy): boolean {
+  needsApproval(target: ApprovalTarget, mutating: boolean, policy: ApprovalPolicy): boolean {
     if (policy === "never") return false;
     if (!mutating) return policy === "ask";
-    if (this.remembered.workspace.has(toolName)) return false;
-    if (this.remembered.turn.has(toolName)) return false;
+    const key = rememberKey(target);
+    if (this.remembered.workspace.get(target.session.meta.workspace)?.has(key)) return false;
+    if (this.remembered.turn.get(target.session.sessionId)?.has(key)) return false;
     return true;
   }
 
   /** 挂起并等 `approval.respond`。超时或中断都按拒绝处理。 */
   ask(input: AskInput): Promise<ApprovalOutcome> {
+    // 先落内容再落请求：卡片一出现就要能看到批准的是什么。
+    input.session.append("tool/approval-detail", { callId: input.callId, detail: input.subject.detail });
     input.session.append("tool/approval-requested", { callId: input.callId });
     return new Promise<ApprovalOutcome>((resolve) => {
       const timer = setTimeout(() => {
@@ -80,6 +95,7 @@ export class ApprovalBroker {
       this.pending.set(input.callId, {
         callId: input.callId,
         toolName: input.toolName,
+        subject: input.subject,
         session: input.session,
         resolve: (outcome) => {
           input.signal.removeEventListener("abort", onAbort);
@@ -103,7 +119,10 @@ export class ApprovalBroker {
       ...(decision === "deny" ? { reason: "用户拒绝" } : {}),
     });
     if (decision === "allow" && remember !== "none") {
-      this.remembered[remember].add(entry.toolName);
+      const scopeId = remember === "turn" ? entry.session.sessionId : entry.session.meta.workspace;
+      const keys = this.remembered[remember].get(scopeId) ?? new Set<string>();
+      keys.add(rememberKey(entry));
+      this.remembered[remember].set(scopeId, keys);
       this.logger.info({ tool: entry.toolName, scope: remember }, "本运行内免问");
     }
     entry.resolve({
@@ -112,7 +131,7 @@ export class ApprovalBroker {
     });
     if (decision === "allow" && remember !== "none") {
       for (const sibling of this.pending.values()) {
-        if (sibling.session.sessionId !== entry.session.sessionId || sibling.toolName !== entry.toolName) continue;
+        if (sibling.session.sessionId !== entry.session.sessionId || rememberKey(sibling) !== rememberKey(entry)) continue;
         clearTimeout(sibling.timer);
         this.pending.delete(sibling.callId);
         sibling.session.append("tool/decision", {
@@ -126,9 +145,9 @@ export class ApprovalBroker {
     return true;
   }
 
-  /** `turn/end` 时清掉本轮免问。 */
-  resetTurnScope(): void {
-    this.remembered.turn.clear();
+  /** `turn/end` 时清掉这个会话的本轮免问；别的会话可能还在跑，不能一起清。 */
+  resetTurnScope(sessionId: string): void {
+    this.remembered.turn.delete(sessionId);
   }
 
   pendingCallIds(): string[] {

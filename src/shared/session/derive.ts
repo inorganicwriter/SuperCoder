@@ -49,6 +49,8 @@ export interface ToolCallView {
   readonly args: unknown;
   readonly state: ToolCallState;
   readonly outcome: ToolOutcome | null;
+  /** 等待审批时给人看的具体内容。 */
+  readonly approvalDetail?: string;
 }
 
 export interface QuestionView {
@@ -218,6 +220,11 @@ export class SessionDerivation {
           state: "pending",
           outcome: null,
         });
+        break;
+      }
+      case "tool/approval-detail": {
+        const tool = this.tools.get(event.callId);
+        if (tool) this.tools.set(event.callId, { ...tool, approvalDetail: event.detail });
         break;
       }
       case "tool/approval-requested": {

@@ -8,15 +8,13 @@
  */
 
 import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 import type { AgentModelConfig, DelegationResult } from "../../shared/domain/delegation.js";
 import { hasActiveProcessSandboxOverrides } from "../../shared/domain/sandbox.js";
 import type { SessionEvent } from "../../shared/session/events.js";
-import { ensureDir, writeJsonAtomic } from "../boot/atomic.js";
 import { messageOf } from "../boot/failure.js";
 import type { DockerAvailability } from "../boot/docker-runtime.js";
 import type { Logger } from "../boot/logger.js";
-import { createGitBaseline } from "../workspace/git.js";
+import { recordBaseline } from "../workspace/baseline.js";
 import { snapshotWorkspace } from "../workspace/snapshot.js";
 import type { AgentSandboxPreferences, CompiledSandboxEnv } from "../delegation/sandbox-preferences.js";
 import type { AgentNetworkProxy } from "../delegation/network-proxy.js";
@@ -297,7 +295,7 @@ export class ExternalTurnRunner {
       if (workspace !== "" && existsSync(workspace)) {
         try {
           const snapshot = snapshotWorkspace(workspace);
-          session.append("snapshot/taken", {
+          const { seq: snapshotSeq } = session.append("snapshot/taken", {
             taskId: input.turnId,
             files: snapshot.files.map((file) => ({
               path: file.path,
@@ -305,15 +303,7 @@ export class ExternalTurnRunner {
               size: file.size,
             })),
           });
-          const gitRef = await createGitBaseline(workspace);
-          if (gitRef !== null) {
-            const baselineDir = join(dirname(session.logPath), "baselines");
-            ensureDir(baselineDir);
-            writeJsonAtomic(join(baselineDir, `${input.turnId}.json`), {
-              taskId: input.turnId,
-              gitRef,
-            });
-          }
+          await recordBaseline({ root: workspace, logPath: session.logPath, taskId: input.turnId, snapshotSeq });
         } catch (error) {
           this.deps.logger.warn(
             { error: messageOf(error), turnId: input.turnId },
@@ -369,7 +359,7 @@ export class ExternalTurnRunner {
     } finally {
       mcpScope?.dispose();
       compiledEnv?.dispose();
-      this.deps.approvals.resetTurnScope();
+      this.deps.approvals.resetTurnScope(session.sessionId);
     }
 
     session.append("turn/end", {

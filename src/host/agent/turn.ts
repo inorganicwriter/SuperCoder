@@ -272,7 +272,7 @@ export class TurnRunner {
       });
       status = sawUncertain ? "unknown" : "interrupted";
     } finally {
-      this.deps.approvals.resetTurnScope();
+      this.deps.approvals.resetTurnScope(session.sessionId);
     }
 
     session.append("turn/end", {

@@ -186,6 +186,37 @@
   cursor: default;
 }
 
+.actionButton:disabled {
+  opacity: 0.55;
+  cursor: default;
+  text-decoration: none;
+}
+
+.rewindBody {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.rewindGroup {
+  margin: 0 0 4px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.rewindFiles {
+  margin: 0;
+  padding: 8px 12px;
+  max-height: 180px;
+  overflow: auto;
+  list-style: none;
+  border-radius: 8px;
+  background: var(--sc-bg-sunken);
+  font-family: var(--sc-font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .toolRow {
   display: flex;
   flex-wrap: wrap;

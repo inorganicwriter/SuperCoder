@@ -78,6 +78,8 @@ export const EVENT = {
     name: z.string(),
     args: z.unknown(),
   }),
+  /** 待审批调用的具体内容（要执行的命令、派给谁做什么），紧接着就是 approval-requested。 */
+  "tool/approval-detail": z.object({ ...S, callId: z.string(), detail: z.string() }),
   "tool/approval-requested": z.object({ ...S, callId: z.string() }),
   "tool/decision": z.object({
     ...S,

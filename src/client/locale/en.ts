@@ -139,6 +139,18 @@ export const en: Record<LocaleKey, string> = {
   "approval.title": "Approval required",
   "approval.body": "This call will change the workspace",
   "approval.remember": "Remember this choice",
+  "approval.scopeCommand": "Applies only to this exact command",
+  "approval.scopeDispatch": "Applies to any task with the same read/write access, including other agents",
+  "approval.scopeCapsule": "Applies to the same kind of shared-context change",
+  "approval.scopeArgs": "Applies only to calls with identical arguments",
+
+  "rewind.title": "Confirm rewind",
+  "rewind.body": "These files go back to how they were before the task. Later changes, including your own, are lost and cannot be undone. Git-ignored files, commits and the staging area are not affected.",
+  "rewind.remove": "Delete {n} added file(s)",
+  "rewind.restore": "Restore {n} file(s)",
+  "rewind.unrecoverable": "{n} file(s) cannot be restored and stay as they are",
+  "rewind.more": "{n} more file(s)",
+  "rewind.confirm": "Rewind and restore files",
 
   "question.title": "User decision required",
   "question.expired": "Not answered (turn completed)",

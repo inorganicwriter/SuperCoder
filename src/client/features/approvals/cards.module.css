@@ -32,6 +32,25 @@
   color: var(--sc-text);
 }
 
+.detail {
+  margin: 0;
+  max-height: 200px;
+  overflow: auto;
+  padding: var(--sc-space-2);
+  border-radius: var(--sc-radius-sm);
+  background: var(--sc-bg-sunken);
+  color: var(--sc-text);
+  font-family: var(--sc-font-mono);
+  font-size: var(--sc-fs-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.scopeHint {
+  font-size: var(--sc-fs-xs);
+  color: var(--sc-text-dim);
+}
+
 .cardRow {
   display: flex;
   align-items: center;

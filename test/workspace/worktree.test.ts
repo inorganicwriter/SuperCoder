@@ -14,6 +14,7 @@ import { ProviderSelect } from "../../src/host/delegation/provider-select.js";
 import { DelegationRunner } from "../../src/host/delegation/run.js";
 import { AgentSandboxPreferences } from "../../src/host/delegation/sandbox-preferences.js";
 import { SessionStore } from "../../src/host/session/store.js";
+import { planRewind } from "../../src/host/workspace/rewind.js";
 import { WorkspaceLocks } from "../../src/host/workspace/locks.js";
 import {
   applyTaskWorktree,
@@ -281,6 +282,11 @@ describe("Git Worktree Isolation & Auto-Merge", () => {
     expect(existsSync(join(repo, "a2.txt"))).toBe(true);
     expect(readFileSync(join(repo, "a1.txt"), "utf8").trim()).toBe("created by agent-1");
     expect(readFileSync(join(repo, "a2.txt"), "utf8").trim()).toBe("created by agent-2");
+
+    // 合入主工作区之前必须留下基线，否则这次改动无法回撤。
+    const plan = await planRewind({ events: session.allEvents(), toSeq: 0, root: repo, logPath: session.logPath });
+    expect(plan.remove.sort()).toEqual(["a1.txt", "a2.txt"]);
+    expect(plan.restore).toEqual([]);
   });
 
   it("recovers crashed active worktrees on startup and prunes finished worktrees", async () => {

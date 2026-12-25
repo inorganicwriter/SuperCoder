@@ -87,6 +87,8 @@ const EMPTY: ClientState = {
   busy: false,
 };
 
+export type RewindPreview = MethodResult<"message.rewind.preview">;
+
 export class ClientStore {
   private state: ClientState = EMPTY;
   private readonly listeners = new Set<() => void>();
@@ -416,12 +418,26 @@ export class ClientStore {
     }
   }
 
-  async rewind(toSeq: number): Promise<boolean> {
+  /** 回撤会动哪些文件。失败时错误已显示，返回 null。 */
+  async previewRewind(toSeq: number): Promise<RewindPreview | null> {
+    const sessionId = this.state.activeSessionId;
+    if (sessionId === null) return null;
+    this.clearError();
+    try {
+      return await this.connection.rpc("message.rewind.preview", { sessionId, toSeq });
+    } catch (error) {
+      this.fail(error);
+      return null;
+    }
+  }
+
+  /** `confirmToken` 来自用户确认过的那份预览；工作区之后又变过时宿主会拒绝。 */
+  async rewind(toSeq: number, confirmToken: string): Promise<boolean> {
     const sessionId = this.state.activeSessionId;
     if (sessionId === null) return false;
     this.clearError();
     try {
-      await this.connection.rpc("message.rewind", { sessionId, toSeq });
+      await this.connection.rpc("message.rewind", { sessionId, toSeq, confirmToken });
       return true;
     } catch (error) {
       this.fail(error);

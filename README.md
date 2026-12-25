@@ -74,7 +74,7 @@ For details on the append-only event log, multi-agent cascade dispatch, and Git 
 
 ```bash
 pnpm check     # typecheck, oxlint, boundary guard, i18n gate
-pnpm test      # full test suite (64 test files, 409 tests)
+pnpm test      # full test suite (66 test files, 427 tests)
 pnpm bench     # performance budget benchmarks
 pnpm dist      # build desktop installer
 ```

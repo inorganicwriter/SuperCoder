@@ -14,9 +14,19 @@ type RememberScope = "none" | "turn" | "workspace";
 export interface ApprovalCardProps {
   readonly callId: string;
   readonly toolName: string;
+  /** 要批准的具体内容：命令、派给谁做什么，或完整参数。 */
+  readonly detail: string;
 }
 
-export function ApprovalCard({ callId, toolName }: ApprovalCardProps): JSX.Element {
+/** "不再询问"对什么生效，与宿主的 approval-subject.ts 一致。 */
+function rememberHint(toolName: string): string {
+  if (toolName === "run_workspace_verification") return t("approval.scopeCommand");
+  if (toolName === "dispatch_task") return t("approval.scopeDispatch");
+  if (toolName === "manage_context_capsule") return t("approval.scopeCapsule");
+  return t("approval.scopeArgs");
+}
+
+export function ApprovalCard({ callId, toolName, detail }: ApprovalCardProps): JSX.Element {
   const store = useStore();
   const [remember, setRemember] = useState<RememberScope>("none");
   const [sent, setSent] = useState(false);
@@ -33,6 +43,7 @@ export function ApprovalCard({ callId, toolName }: ApprovalCardProps): JSX.Eleme
         {t("approval.body")}
         <code className={styles.code}>{toolName}</code>
       </div>
+      <pre className={styles.detail}>{detail}</pre>
       <div className={styles.cardRow}>
         <div className={styles.checkbox}>
           {t("approval.remember")}
@@ -49,6 +60,7 @@ export function ApprovalCard({ callId, toolName }: ApprovalCardProps): JSX.Eleme
             />
           </div>
         </div>
+        {remember === "none" ? null : <span className={styles.scopeHint}>{rememberHint(toolName)}</span>}
         <div className={styles.cardActions}>
           <button type="button" className={styles.primaryButton} disabled={sent} onClick={() => respond("allow")}>
             {t("action.allow")}

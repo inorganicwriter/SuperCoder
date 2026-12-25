@@ -85,8 +85,23 @@ export const METHODS = {
     result: Empty,
   },
   "message.rewind": {
-    params: z.object({ sessionId: z.string(), toSeq: z.number().int().nonnegative() }),
+    params: z.object({
+      sessionId: z.string(),
+      toSeq: z.number().int().nonnegative(),
+      /** 预览返回的 token。会动到文件时必须带上，且工作区从预览后没再变过。 */
+      confirmToken: z.string().optional(),
+    }),
     result: z.object({ restoredFiles: z.array(z.string()) }),
+  },
+  /** 只读：列出回撤会动哪些文件，供用户确认。 */
+  "message.rewind.preview": {
+    params: z.object({ sessionId: z.string(), toSeq: z.number().int().nonnegative() }),
+    result: z.object({
+      token: z.string(),
+      restore: z.array(z.string()),
+      remove: z.array(z.string()),
+      unrecoverable: z.array(z.string()),
+    }),
   },
   "approval.respond": {
     params: z.object({

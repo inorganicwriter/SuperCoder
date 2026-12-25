@@ -247,6 +247,11 @@ export class SessionStore {
     return handle;
   }
 
+  /** 这个工作区里是否有会话正在执行回合（忙的会话一定开着，不会被回收）。 */
+  hasBusyTurn(workspaceId: string): boolean {
+    return [...this.open.values()].some((handle) => handle.isBusy && handle.meta.workspace === workspaceId);
+  }
+
   private touchOpen(sessionId: string, handle: SessionHandle): void {
     this.open.delete(sessionId);
     this.open.set(sessionId, handle);

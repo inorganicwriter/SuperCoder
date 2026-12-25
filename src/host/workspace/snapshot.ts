@@ -27,7 +27,7 @@ export interface WorkspaceSnapshot {
  * 不要往里加 lib / dist 这类名字：用户工作区里叫 dist 的源码目录很常见
  * （前端产物、Python 包），跳过它们会导致快照漏记文件，影响后续回撤还原的准确性。
  */
-const SKIP_DIRS = new Set([".git", "node_modules", ".pnpm-store"]);
+export const SKIP_DIRS: ReadonlySet<string> = new Set([".git", "node_modules", ".pnpm-store"]);
 
 /** 相对路径统一用 `/`，写进日志后与平台无关。 */
 export function toPosixPath(value: string): string {

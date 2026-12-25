@@ -148,7 +148,9 @@ describe("Client Connection and State", () => {
       // 回撤到用户消息之前：视图只剩空，但事件没有删。
       const userSeq = messages[0]?.seq ?? 0;
       expect(userSeq).toBeGreaterThan(0);
-      await store.rewind(userSeq - 1);
+      const preview = await store.previewRewind(userSeq - 1);
+      expect(preview).toMatchObject({ restore: [], remove: [], unrecoverable: [] });
+      await store.rewind(userSeq - 1, preview!.token);
       const rewound = await waitFor(store, (state) => (state.view?.messages.length ?? -1) === 0);
       expect(rewound.view?.lastSeq).toBeGreaterThan(userSeq);
     } finally {

@@ -139,6 +139,18 @@ export const zhCN = {
   "approval.title": "操作需要审批",
   "approval.body": "此操作将修改工作区",
   "approval.remember": "记住选择",
+  "approval.scopeCommand": "仅对完全相同的命令生效",
+  "approval.scopeDispatch": "对读写权限相同的任务分派生效，包括派给其他 Agent",
+  "approval.scopeCapsule": "对同类共享上下文操作生效",
+  "approval.scopeArgs": "仅对参数完全相同的调用生效",
+
+  "rewind.title": "确认回撤",
+  "rewind.body": "以下文件将变回任务开始前的内容，之后的改动（包括你自己改的）会丢失，且无法撤销。被 Git 忽略的文件、Git 提交记录和暂存区不受影响。",
+  "rewind.remove": "将删除 {n} 个新增文件",
+  "rewind.restore": "将恢复 {n} 个文件",
+  "rewind.unrecoverable": "{n} 个文件无法恢复，将保持现状",
+  "rewind.more": "另有 {n} 个文件",
+  "rewind.confirm": "回撤并恢复文件",
 
   "question.title": "等待用户选择",
   "question.expired": "未回答（当前回合已结束）",

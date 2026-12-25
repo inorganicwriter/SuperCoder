@@ -12,7 +12,6 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { dirname, join } from "node:path";
 import {
   hasActiveProcessSandboxOverrides,
 } from "../../shared/domain/sandbox.js";
@@ -23,12 +22,11 @@ import type {
   AgentModelConfig,
 } from "../../shared/domain/delegation.js";
 import type { TaskMode, TaskType, TaskView } from "../../shared/domain/task.js";
-import { ensureDir, writeJsonAtomic } from "../boot/atomic.js";
 import type { DockerAvailability } from "../boot/docker-runtime.js";
 import type { Logger } from "../boot/logger.js";
 import { fail, isRpcFailure, messageOf } from "../boot/failure.js";
 import type { SessionHandle } from "../session/handle.js";
-import { createGitBaseline } from "../workspace/git.js";
+import { recordBaseline } from "../workspace/baseline.js";
 import { snapshotWorkspace } from "../workspace/snapshot.js";
 import {
   applyTaskWorktree,
@@ -219,8 +217,7 @@ export class DelegationRunner {
       const acquired = locks.acquire(input.workspaceId, childId);
       if (!acquired.ok) fail("busy", acquired.error);
       try {
-        this.takeSnapshot(input, childId);
-        await this.saveGitBaseline(input, childId);
+        await this.saveGitBaseline(input, childId, this.takeSnapshot(input, childId));
       } catch (error) {
         locks.release(input.workspaceId, childId);
         // 快照自己给过下一步（例如超过文件数上限）就原样抛，别拼第二个"下一步"。
@@ -467,8 +464,7 @@ export class DelegationRunner {
       }
       try {
         try {
-          this.takeSnapshot(input, childId);
-          await this.saveGitBaseline(input, childId);
+          await this.saveGitBaseline(input, childId, this.takeSnapshot(input, childId));
         } catch (error) {
           this.deps.logger.warn({ childId, error: messageOf(error) }, "合入 Worktree 前记录主工作区快照失败");
         }
@@ -495,27 +491,24 @@ export class DelegationRunner {
     });
   }
 
-  private takeSnapshot(input: DispatchInput, childId: string): void {
+  /** 返回快照事件的 seq，基线按它存放。 */
+  private takeSnapshot(input: DispatchInput, childId: string): number {
     const snapshot = snapshotWorkspace(input.workspacePath);
-    input.session.append("snapshot/taken", {
+    return input.session.append("snapshot/taken", {
       taskId: childId,
       files: snapshot.files.map((file) => ({
         path: file.path,
         mtimeMs: file.mtimeMs,
         size: file.size,
       })),
-    });
+    }).seq;
   }
 
-  private async saveGitBaseline(input: DispatchInput, childId: string): Promise<void> {
+  private async saveGitBaseline(input: DispatchInput, childId: string, snapshotSeq: number): Promise<void> {
     try {
-      const gitRef = await createGitBaseline(input.workspacePath);
-      if (gitRef === null) return;
-      const dir = join(dirname(input.session.logPath), "baselines");
-      ensureDir(dir);
-      writeJsonAtomic(join(dir, `${childId}.json`), { taskId: childId, gitRef });
+      await recordBaseline({ root: input.workspacePath, logPath: input.session.logPath, taskId: childId, snapshotSeq });
     } catch (error) {
-      this.deps.logger.warn({ childId, error: messageOf(error) }, "记录 Git 基线失败");
+      this.deps.logger.warn({ childId, error: messageOf(error) }, "记录 Git 基线失败，本次任务将无法回撤文件");
     }
   }
 }

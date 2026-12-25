@@ -8,8 +8,8 @@ import { BUILTIN_TOOL_NAMES } from "../src/shared/domain/builtin-tools.js";
 
 describe("Core Protocol and Contract Specifications", () => {
   it("maintains consistent RPC method names and count", () => {
-    expect(METHOD_NAMES).toHaveLength(52);
-    expect(new Set(METHOD_NAMES).size).toBe(52);
+    expect(METHOD_NAMES).toHaveLength(53);
+    expect(new Set(METHOD_NAMES).size).toBe(53);
   });
 
   it("defines complete and immutable builtin tools collection", () => {
@@ -26,7 +26,7 @@ describe("Core Protocol and Contract Specifications", () => {
   });
 
   it("maintains complete and stable session event schemas", () => {
-    expect(EVENT_TYPES).toHaveLength(23);
+    expect(EVENT_TYPES).toHaveLength(24);
     const shape = shapeOf();
     expect(shape.startsWith("user/message:seq,at,text,attachments")).toBe(true);
     expect(shape).toContain("session/repaired:seq,at,truncatedBytes");

@@ -7,14 +7,16 @@
  * - 新内容到达时贴底滚动，用户往上翻看时不打断。
  */
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { TaskView } from "../../../shared/domain/task.js";
 import type { MessageView, QuestionView, ToolCallView } from "../../../shared/session/derive.js";
 import { t } from "../../locale/index.js";
 import { Markdown } from "../../render/Markdown.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
+import type { RewindPreview } from "../../object/store.js";
 import { ApprovalCard } from "../approvals/ApprovalCard.js";
 import { QuestionCard } from "../approvals/QuestionCard.js";
+import { RewindDialog } from "./RewindDialog.js";
 import { TaskCard } from "./TaskCard.js";
 import styles from "./conversation.module.css";
 
@@ -180,12 +182,16 @@ export function Conversation(): JSX.Element {
   const view = state.view;
   const rootRef = useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState<{ readonly seq: number; readonly text: string } | null>(null);
+  /** 等用户确认文件清单的回撤；resend 有值时，回撤成功后把它重新发出去。 */
+  const [rewinding, setRewinding] = useState<{ readonly toSeq: number; readonly preview: RewindPreview; readonly resend: string | null } | null>(null);
   const [visibleLimit, setVisibleLimit] = useState(VISIBLE_LIMIT);
   const throttledStreaming = useThrottledValue(view?.streaming?.text ?? "");
 
   useEffect(() => {
     setVisibleLimit(VISIBLE_LIMIT);
+    setRewinding(null);
   }, [view?.sessionId]);
+  const cancelRewind = useCallback(() => setRewinding(null), []);
 
   const items = useMemo<Item[]>(() => {
     if (view === null) return [];
@@ -211,14 +217,30 @@ export function Conversation(): JSX.Element {
     return <div className={styles.placeholder}>{t("status.connecting")}</div>;
   }
 
+  const performRewind = async (toSeq: number, token: string, resend: string | null): Promise<void> => {
+    setRewinding(null);
+    if (!(await store.rewind(toSeq, token)) || resend === null) return;
+    setEditing(null);
+    await store.send(resend);
+  };
+
+  /** 回撤到 seq 这条消息之前。会动到文件时先让用户确认清单，只动对话时直接执行。 */
+  const requestRewind = async (seq: number, resend: string | null): Promise<void> => {
+    const toSeq = Math.max(0, seq - 1);
+    const preview = await store.previewRewind(toSeq);
+    if (preview === null) return;
+    if (preview.restore.length + preview.remove.length + preview.unrecoverable.length > 0) {
+      setRewinding({ toSeq, preview, resend });
+      return;
+    }
+    await performRewind(toSeq, preview.token, resend);
+  };
+
   const submitEdit = async (seq: number, text: string): Promise<void> => {
     const value = text.trim();
     if (value === "") return;
     // 重新发送＝回撤到这条之前，再把新内容发出去；回撤失败时保留编辑框并中止发送。
-    const rewound = await store.rewind(Math.max(0, seq - 1));
-    if (!rewound) return;
-    setEditing(null);
-    await store.send(value);
+    await requestRewind(seq, value);
   };
 
   const lastBlock = blocks[blocks.length - 1];
@@ -226,6 +248,13 @@ export function Conversation(): JSX.Element {
 
   return (
     <div ref={rootRef} className={styles.scroller}>
+      {rewinding !== null ? (
+        <RewindDialog
+          preview={rewinding.preview}
+          onCancel={cancelRewind}
+          onConfirm={() => void performRewind(rewinding.toSeq, rewinding.preview.token, rewinding.resend)}
+        />
+      ) : null}
       {hidden > 0 ? (
         <button
           type="button"
@@ -262,7 +291,7 @@ export function Conversation(): JSX.Element {
                       <button
                         type="button"
                         className={styles.buttonPrimary}
-                        disabled={editing.text.trim() === ""}
+                        disabled={state.busy || editing.text.trim() === ""}
                         onClick={() => void submitEdit(message.seq, editing.text)}
                       >
                         {t("conversation.saveAndResend")}
@@ -276,7 +305,7 @@ export function Conversation(): JSX.Element {
                       <button type="button" className={styles.actionButton} onClick={() => setEditing({ seq: message.seq, text: message.text })}>
                         {t("conversation.edit")}
                       </button>
-                      <button type="button" className={styles.actionButton} onClick={() => void store.rewind(Math.max(0, message.seq - 1))}>
+                      <button type="button" className={styles.actionButton} disabled={state.busy} onClick={() => void requestRewind(message.seq, null)}>
                         {t("conversation.rewindTo")}
                       </button>
                     </div>
@@ -331,7 +360,7 @@ export function Conversation(): JSX.Element {
       {awaiting.length > 0 || unanswered.length > 0 ? (
         <div className={styles.pendingDock} id="sc-pending">
           {awaiting.map((tool) => (
-            <ApprovalCard key={`ap-${tool.callId}`} callId={tool.callId} toolName={tool.name} />
+            <ApprovalCard key={`ap-${tool.callId}`} callId={tool.callId} toolName={tool.name} detail={tool.approvalDetail ?? JSON.stringify(tool.args, null, 2)} />
           ))}
           {unanswered.map((question) => (
             <QuestionCard key={`q-${question.questionId}`} question={question} />

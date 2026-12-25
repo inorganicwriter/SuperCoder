@@ -14,6 +14,7 @@ import type { Logger } from "../boot/logger.js";
 import { ToolOutcomeSchema, type ToolOutcome } from "../../shared/domain/tool.js";
 import type { SessionHandle } from "../session/handle.js";
 import type { ApprovalBroker } from "./approval.js";
+import { approvalSubject } from "./approval-subject.js";
 import { toolError, toolOk, toolUncertain } from "./outcome.js";
 import type { ToolContext, ExternalToolSource, ExternalToolSpec, ToolRegistry } from "./registry.js";
 import type { BuiltinToolSpec } from "../../shared/domain/builtin-tools.js";
@@ -29,6 +30,8 @@ export interface PipelineDeps {
   readonly policy: () => ApprovalPolicy;
   readonly logger: Logger;
   readonly externalTools?: ExternalToolSource;
+  /** 设置里的验证命令：模型没指定命令时，审批卡片要显示实际会执行的这一条。 */
+  readonly verificationCommand?: () => string;
   readonly timeoutMs?: number;
   readonly idleTimeoutMs?: number;
 }
@@ -117,11 +120,15 @@ export class ToolPipeline {
       });
     }
 
-    if (this.deps.approvals.needsApproval(input.name, spec.mutating, this.deps.policy())) {
+    const target = {
+      session: input.session,
+      toolName: input.name,
+      subject: approvalSubject(input.name, parsedValue, this.deps.verificationCommand ?? (() => "")),
+    };
+    if (this.deps.approvals.needsApproval(target, spec.mutating, this.deps.policy())) {
       const decision = await this.deps.approvals.ask({
-        session: input.session,
+        ...target,
         callId,
-        toolName: input.name,
         signal: input.signal,
       });
       if (decision.decision === "deny") {

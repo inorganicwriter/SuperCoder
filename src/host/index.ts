@@ -9,7 +9,7 @@ import { copyFileSync, existsSync, readdirSync, readFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { createHash, randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { METHODS, type MethodName } from "../shared/protocol/methods.js";
 import { resultErr, type RpcResponse } from "../shared/protocol/rpc.js";
 import type { SessionEvent } from "../shared/session/events.js";
@@ -27,6 +27,7 @@ import { createToken } from "./channel/auth.js";
 import { SubscriptionHub } from "./channel/events.js";
 import { RpcRouter, assertFullCoverage } from "./channel/rpc.js";
 import { startChannel, type RunningChannel } from "./channel/server.js";
+import type { SessionHandle } from "./session/handle.js";
 import { SessionStore } from "./session/store.js";
 import { AgentHub } from "./agent/hub.js";
 import { ExternalTurnRunner } from "./agent/external-turn.js";
@@ -55,8 +56,9 @@ import { createMcpToolSource } from "./mcp/bridge.js";
 import { McpRegistry } from "./mcp/registry.js";
 import { WorkspaceRegistry } from "./workspace/entity.js";
 import { WorkspaceLocks } from "./workspace/locks.js";
-import { createGitBaseline, hasGitCommit, isGitRepo, listUntrackedFiles, restoreFiles } from "./workspace/git.js";
-import { collectRewindPlan, removeAddedFiles } from "./workspace/rewind.js";
+import { collectBaselineRefs, recordBaseline } from "./workspace/baseline.js";
+import { restoreFiles } from "./workspace/git.js";
+import { planRewind, removeAddedFiles, restoreLineEndings, type RewindPlan } from "./workspace/rewind.js";
 import { snapshotWorkspace } from "./workspace/snapshot.js";
 import {
   applyTaskWorktree,
@@ -304,7 +306,14 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
   });
   const externalTools = createMcpToolSource(mcp, logger);
 
-  const pipeline = new ToolPipeline({ registry, approvals, policy: approvalPolicy, externalTools, logger });
+  const pipeline = new ToolPipeline({
+    registry,
+    approvals,
+    policy: approvalPolicy,
+    externalTools,
+    logger,
+    verificationCommand: builtinServices.verificationCommand,
+  });
   const superagentPrefs = new SuperagentPreferences(paths.home);
   const superagentMcp = new SuperagentMcpBridge({ registry, pipeline, logger });
   const externalRunner = new ExternalTurnRunner({
@@ -375,9 +384,13 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
     sessions.rename(params.sessionId, params.title);
     return {};
   });
-  router.register("session.delete", (params) => {
+  router.register("session.delete", async (params) => {
+    const releaseBaselines = isSafeId(params.sessionId)
+      ? collectBaselineRefs(sessionLogFile(paths, params.sessionId))
+      : async () => undefined;
     sessions.remove(params.sessionId);
     superagentPrefs.clearSessionThread(params.sessionId);
+    await releaseBaselines();
     return {};
   });
   router.register("session.rebuild", (params) => {
@@ -395,7 +408,14 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
     hub.interrupt(session, params.turnId);
     return {};
   });
-  router.register("message.rewind", async (params) => {
+  /**
+   * 回撤期间独占会话与工作区：正在写文件的任务会和恢复互相覆盖，
+   * 而外部 Superagent 的回合不拿写锁，所以同一工作区里有回合在跑也要拒绝。
+   */
+  const withRewindPlan = async <T>(
+    params: { readonly sessionId: string; readonly toSeq: number },
+    use: (session: SessionHandle, root: string, plan: RewindPlan) => Promise<T> | T,
+  ): Promise<T> => {
     const session = sessions.get(params.sessionId);
     if (params.toSeq > session.lastSeq) {
       fail(
@@ -403,45 +423,69 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
         `回撤目标序号超出范围（最大为 ${session.lastSeq}）。`,
       );
     }
-    const root = requireWorkspacePath(session.meta.workspace);
-    const plan = collectRewindPlan(session.allEvents(), params.toSeq, root);
-    const hasChanges = plan.candidates.length > 0 || plan.addedSinceSnapshot.length > 0;
-    // ：工作区不是 git 仓库时中止回撤——不猜文件内容，自建 diff 恢复会二次损坏。
-    if (hasChanges && !isGitRepo(root)) {
-      fail(
-        "unsupported",
-        `当前工作区未初始化 Git 仓库，无法执行文件回撤。请先在工作区初始化 Git 仓库并提交基线代码。`,
-      );
+    const workspaceId = session.meta.workspace;
+    const root = requireWorkspacePath(workspaceId);
+    const inflight = new Set(runner.inflightIds());
+    if (sessions.hasBusyTurn(workspaceId) || session.view().tasks.some((task) => inflight.has(task.taskId))) {
+      fail("busy", "当前工作区还有对话或任务正在执行，请等它结束或先中断，再回撤。");
     }
-    const filesToDelete =
-      plan.addedSinceSnapshot.length > 0 && isGitRepo(root)
-        ? await (async () => {
-            const untracked = await listUntrackedFiles(root);
-            return plan.addedSinceSnapshot.filter((filePath) => untracked.has(filePath));
-          })()
-        : [];
-    const baselineRef = await readBaselineRef(session.logPath, plan.earliestTaskId, root);
-    // 先把文件恢复到位，再落盘两条事件（P2-5）：
-    // 反过来会留下"用户要回撤"的悬空意图 —— 文件没恢复，也没有 rewind/completed。
-    let restored: string[] = [];
-    if (plan.candidates.length > 0) {
-      const result = await restoreFiles(root, plan.candidates, baselineRef);
-      if (!result.ok) {
+    const lockId = `rewind_${randomUUID()}`;
+    const acquired = locks.acquire(workspaceId, lockId);
+    if (!acquired.ok) fail("busy", acquired.error);
+    try {
+      session.beginTurn(lockId);
+      try {
+        return await use(session, root, await planRewind({ events: session.allEvents(), toSeq: params.toSeq, root, logPath: session.logPath }));
+      } finally {
+        session.endTurn();
+      }
+    } finally {
+      locks.release(workspaceId, lockId);
+    }
+  };
+  router.register("message.rewind.preview", (params) =>
+    withRewindPlan(params, (_session, _root, { token, restore, remove, unrecoverable }) => ({
+      token,
+      restore,
+      remove,
+      unrecoverable,
+    })),
+  );
+  router.register("message.rewind", (params) =>
+    withRewindPlan(params, async (session, root, plan) => {
+      const touchesFiles = plan.restore.length + plan.remove.length + plan.unrecoverable.length > 0;
+      if (touchesFiles && params.confirmToken !== plan.token) {
+        fail(
+          "conflict",
+          params.confirmToken === undefined
+            ? "这次回撤会改动工作区文件，请先确认文件清单。"
+            : "确认之后工作区又有变化，回撤已取消，没有改动任何文件。请重新查看清单后再确认。",
+        );
+      }
+      // 先把文件恢复到位，再落盘两条事件（P2-5）：
+      // 反过来会留下"用户要回撤"的悬空意图 —— 文件没恢复，也没有 rewind/completed。
+      const restored = await restoreFiles(root, plan.restore, plan.gitRef ?? undefined);
+      if (!restored.ok) {
         // 一条事件都不写：让状态停留在"没回撤过"，并且坦白可能已经有文件被动了。
         fail(
           "storage_failed",
-          `回撤操作已中止：${result.error}。部分文件可能已被恢复，请自行核对工作区状态。`,
+          `回撤操作已中止：${restored.error}。部分文件可能已被恢复，请自行核对工作区状态。`,
         );
       }
-      restored = result.value.restored;
-    }
-    if (filesToDelete.length > 0) {
-      restored = [...new Set([...restored, ...removeAddedFiles(root, filesToDelete)])];
-    }
-    session.append("user/rewind", { toSeq: params.toSeq });
-    session.append("rewind/completed", { toSeq: params.toSeq, restoredFiles: restored });
-    return { restoredFiles: restored };
-  });
+      await restoreLineEndings(root, plan);
+      const { removed, failed } = removeAddedFiles(root, plan.remove);
+      if (failed.length > 0) {
+        fail(
+          "storage_failed",
+          `回撤操作已中止：无法删除 ${failed.join("、")}（可能被其他程序占用）。其余文件已恢复，请自行核对工作区状态后重试。`,
+        );
+      }
+      const restoredFiles = [...restored.value.restored, ...removed];
+      session.append("user/rewind", { toSeq: params.toSeq });
+      session.append("rewind/completed", { toSeq: params.toSeq, restoredFiles });
+      return { restoredFiles };
+    }),
+  );
   router.register("approval.respond", (params) => {
     sessions.get(params.sessionId);
     hub.respondApproval(params.callId, params.decision, params.remember);
@@ -525,16 +569,13 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
       if (!acquired.ok) fail("busy", acquired.error);
       try {
         const snapshot = snapshotWorkspace(root);
-        session.append("snapshot/taken", {
+        const { seq: snapshotSeq } = session.append("snapshot/taken", {
           taskId: params.taskId,
           files: snapshot.files.map((file) => ({ path: file.path, mtimeMs: file.mtimeMs, size: file.size })),
         });
-        const gitRef = await createGitBaseline(root);
-        if (gitRef !== null) {
-          const baselineDir = join(dirname(session.logPath), "baselines");
-          ensureDir(baselineDir);
-          writeJsonAtomic(join(baselineDir, `${params.taskId}.json`), { taskId: params.taskId, gitRef });
-        }
+        await recordBaseline({ root, logPath: session.logPath, taskId: params.taskId, snapshotSeq }).catch((error: unknown) => {
+          logger.warn({ taskId: params.taskId, error: messageOf(error) }, "记录 Git 基线失败，本次合入将无法回撤文件");
+        });
         const outcome = await applyTaskWorktree(paths.worktreesDir, meta, { removeOnSuccess: true });
         if (outcome.applied) {
           session.append("delegation/progress", {
@@ -899,7 +940,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
 /** 方法数量变化时同步检查协议与注册面。 */
 function assertMethodCount(): void {
   const count = Object.keys(METHODS).length;
-  if (count !== 52) throw new Error(`RPC 方法数量应为 52，实际 ${count}`);
+  if (count !== 53) throw new Error(`RPC 方法数量应为 53，实际 ${count}`);
 }
 
 /** 诊断包：脱敏设置 + 会话日志 + 说明；不含任何密钥。 */
@@ -988,17 +1029,4 @@ export function sharedContextFor(capsules: readonly Capsule[], sessionId: string
     used += block.length;
   }
   return blocks.join("\n\n");
-}
-
-async function readBaselineRef(logPath: string, taskId: string | null, root: string): Promise<string | undefined> {
-  if (taskId === null || !isSafeId(taskId)) return undefined;
-  const file = join(dirname(logPath), "baselines", `${taskId}.json`);
-  if (!existsSync(file)) return undefined;
-  try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { gitRef?: unknown };
-    if (typeof parsed.gitRef !== "string") return undefined;
-    return (await hasGitCommit(root, parsed.gitRef)) ? parsed.gitRef : undefined;
-  } catch {
-    return undefined;
-  }
 }
