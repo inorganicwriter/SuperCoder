@@ -32,7 +32,7 @@ pnpm build
 pnpm start
 ```
 
-> **提示**：首次使用前，请在「模型管理」中配置模型 API Key，或直接将已就绪的外部 Agent 设为 **Superagent** 主控调度者。
+> **提示**：首次启动会引导你选好由谁主导对话（已安装的 Agent，或填写模型 API Key）和项目文件夹。只配置模型时只能对话和分派，修改代码至少需要一个受支持的 Agent。
 
 ## 支持的 Agent
 
@@ -74,7 +74,7 @@ workspaces.json                   # 已关联的工作区路径列表
 
 ```bash
 pnpm check     # 类型检查、oxlint、架构依赖边界与 i18n 校验
-pnpm test      # 全量单元测试（70 个测试文件 / 455 个测试用例）
+pnpm test      # 全量单元测试（71 个测试文件 / 463 个测试用例）
 pnpm bench     # 性能基准测试
 pnpm dist      # 打包桌面安装包
 ```

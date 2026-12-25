@@ -32,7 +32,7 @@ pnpm build
 pnpm start
 ```
 
-> **Note**: Configure a model API key under **Models**, or designate any ready external agent as **Superagent** before sending your first message.
+> **Note**: On first launch, a short setup page asks who leads the conversation (an installed agent, or a model API key) and which project folder to use. A model alone can only chat and assign work; changing code needs at least one supported agent.
 
 ## Supported Agents
 
@@ -74,7 +74,7 @@ For details on the append-only event log, multi-agent cascade dispatch, and Git 
 
 ```bash
 pnpm check     # typecheck, oxlint, boundary guard, i18n gate
-pnpm test      # full test suite (70 test files, 455 tests)
+pnpm test      # full test suite (71 test files, 463 tests)
 pnpm bench     # performance budget benchmarks
 pnpm dist      # build desktop installer
 ```

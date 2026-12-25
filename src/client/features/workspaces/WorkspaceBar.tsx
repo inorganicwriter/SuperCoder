@@ -5,44 +5,18 @@
  * 会话列表不在这里 —— 它在左栏「历史对话」里，弹窗里再放一遍会让两处状态互相打脸。
  */
 
-import { useState } from "react";
 import { t } from "../../locale/index.js";
-import {
-  canPickDirectory,
-  pickDirectory,
-  useClientState,
-  useStore,
-} from "../../render/SessionProvider.js";
+import { useClientState, useStore } from "../../render/SessionProvider.js";
+import { FolderPicker } from "./FolderPicker.js";
 import styles from "./workspaces.module.css";
 
 export function WorkspaceBar({ onDone }: { readonly onDone: () => void }): JSX.Element {
   const state = useClientState();
   const store = useStore();
-  const [path, setPath] = useState("");
-  const [picking, setPicking] = useState(false);
-  const nativePicker = canPickDirectory();
-
-  const pick = async (): Promise<void> => {
-    setPicking(true);
-    try {
-      const picked = await pickDirectory();
-      if (picked !== null) await store.addWorkspace(picked);
-    } finally {
-      setPicking(false);
-    }
-  };
-
-  const add = (): void => {
-    const value = path.trim();
-    if (value === "") return;
-    setPath("");
-    void store.addWorkspace(value);
-  };
 
   return (
     <div className={styles.bar}>
       <section className={styles.section}>
-        
         {state.workspaces.length === 0 ? (
           <p className={styles.empty}>{t("workspace.none")}</p>
         ) : (
@@ -81,28 +55,7 @@ export function WorkspaceBar({ onDone }: { readonly onDone: () => void }): JSX.E
             ))}
           </ul>
         )}
-        <div className={styles.addRow}>
-          {nativePicker ? (
-            <button type="button" className={styles.pick} onClick={() => void pick()} disabled={picking}>
-              {picking ? t("workspace.picking") : t("workspace.pick")}
-            </button>
-          ) : (
-            <>
-              <input
-                value={path}
-                placeholder={t("workspace.path")}
-                aria-label={t("workspace.path")}
-                onChange={(event) => setPath(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter") add();
-                }}
-              />
-              <button type="button" onClick={add} disabled={path.trim() === ""}>
-                {t("workspace.add")}
-              </button>
-            </>
-          )}
-        </div>
+        <FolderPicker />
       </section>
     </div>
   );

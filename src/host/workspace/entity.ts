@@ -42,7 +42,7 @@ export class WorkspaceRegistry {
     this.assertWritable();
     const absolute = resolve(path);
     if (!existsSync(absolute) || !statSync(absolute).isDirectory()) {
-      throw new Error(`目标路径不是目录：${absolute}。`);
+      fail("invalid_params", `没有找到这个文件夹：${absolute}`);
     }
     const existing = this.state.items.find(
       (item) => resolve(item.path).toLowerCase() === absolute.toLowerCase(),

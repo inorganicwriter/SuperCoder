@@ -106,7 +106,8 @@ describe("Client Connection and State", () => {
     const store = new ClientStore({ port: host.port, token: host.token, locale: "zh-CN" });
     try {
       store.start();
-      const opened = await waitFor(store, (state) => state.status === "open" && state.models.length > 0);
+      // Agent 探测单独进行，不和模型同时到。
+      const opened = await waitFor(store, (state) => state.status === "open" && state.models.length > 0 && state.agentsLoaded);
       expect(opened.agents.length).toBeGreaterThan(0);
       expect(opened.error).toBeNull();
       // 配好密钥的档案在回包里必须带 hasKey，界面不会把它标成"缺少密钥"。

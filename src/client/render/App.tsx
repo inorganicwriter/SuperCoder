@@ -12,6 +12,8 @@ import { FileExplorer, type ExplorerTab } from "../features/explorer/FileExplore
 import { useGitStatus } from "../features/explorer/git-status.js";
 import { OverviewPanel } from "../features/overview/OverviewPanel.js";
 import { Composer } from "../features/composer/Composer.js";
+import { Setup } from "../features/setup/Setup.js";
+import { isRunnable, needsSetup } from "../object/lead.js";
 import { WorkspaceBar } from "../features/workspaces/WorkspaceBar.js";
 import { InboxPanel } from "../features/inbox/InboxPanel.js";
 import type { InboxItem } from "../../shared/session/derive.js";
@@ -90,6 +92,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
   const [deleting, setDeleting] = useState(false);
   const [restored, setRestored] = useState<{ readonly sessionId: string; readonly text: string } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
+  const [setupHeld, setSetupHeld] = useState(false);
   // 会话行菜单：位置在打开时按按钮矩形计算一次；fixed 定位，滚动时不需要重算。
   const [rowMenu, setRowMenu] = useState<{
     readonly sessionId: string;
@@ -240,6 +243,11 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
 
   const hasWorkspace = activeWorkspace !== undefined;
   const hasSession = state.activeSessionId !== null;
+  const setup = setupHeld || needsSetup(state);
+  const changeLocale = (next: Locale): void => {
+    setLocale(next);
+    setLocaleState(next);
+  };
   // 回合或任务状态一变，工作区就可能被改过。
   const { git, refresh: refreshGit } = useGitStatus(
     state.activeWorkspaceId,
@@ -272,7 +280,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
                 </button>
               </>
             )}
-            <h1 className={styles.title}>{activeSession?.title ?? t("nav.newChat")}</h1>
+            <h1 className={styles.title}>{setup ? "" : (activeSession?.title ?? t("nav.newChat"))}</h1>
             {activeSession === undefined ? null : (
               <button
                 type="button"
@@ -317,29 +325,34 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
                 </>
               ) : null}
             </div>
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-pressed={panel === "overview"}
-              aria-label={t("overview.title")}
-              title={t("overview.title")}
-              onClick={() => showPanel(panel === "overview" ? null : "overview")}
-            >
-              <Icon name="list" size={18} />
-            </button>
-            <button
-              type="button"
-              className={styles.iconButton}
-              aria-pressed={panel === "files"}
-              aria-label={t("explorer.title")}
-              title={t("explorer.title")}
-              onClick={() => {
-                setExplorerTab("files");
-                showPanel(panel === "files" ? null : "files");
-              }}
-            >
-              <Icon name="panel" size={18} />
-            </button>
+            {/* 引导时两个面板都还没有内容。 */}
+            {setup ? null : (
+              <>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-pressed={panel === "overview"}
+                  aria-label={t("overview.title")}
+                  title={t("overview.title")}
+                  onClick={() => showPanel(panel === "overview" ? null : "overview")}
+                >
+                  <Icon name="list" size={18} />
+                </button>
+                <button
+                  type="button"
+                  className={styles.iconButton}
+                  aria-pressed={panel === "files"}
+                  aria-label={t("explorer.title")}
+                  title={t("explorer.title")}
+                  onClick={() => {
+                    setExplorerTab("files");
+                    showPanel(panel === "files" ? null : "files");
+                  }}
+                >
+                  <Icon name="panel" size={18} />
+                </button>
+              </>
+            )}
           </div>
         </header>
 
@@ -366,25 +379,24 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
 
         <div className={styles.bodyRow}>
           {/* 空白页与对话共用同一个输入框：发出第一条消息时它不会重建，失败时文字还在。 */}
-          <div className={hasSession || !hasWorkspace ? styles.column : `${styles.column} ${styles.columnDraft}`}>
+          <div className={hasSession || setup || !hasWorkspace ? styles.column : `${styles.column} ${styles.columnDraft}`}>
             <div className={styles.scroll}>
-              {!hasWorkspace ? (
-                <div className={styles.noneHint}>
-                  <button type="button" onClick={() => openModal("workspace")}>{t("workspace.none")}</button>
-                </div>
-              ) : hasSession ? (
+              {setup ? (
+                <Setup onHold={setSetupHeld} onLocale={changeLocale} onOpenWorkspaces={() => openModal("workspace")} />
+              ) : !hasWorkspace ? null : hasSession ? (
                 <Conversation onRestoreDraft={(sessionId, text) => setRestored({ sessionId, text })} />
               ) : (
                 <h2 className={styles.heroTitle}>{t("hero.title")}</h2>
               )}
             </div>
-            {hasWorkspace ? (
+            {hasWorkspace && !setup ? (
               <div className={styles.docked}>
                 <Composer
                   workspaceName={activeWorkspace.name}
                   git={git}
                   restored={restored}
-                  onOpenModels={() => openSettings("models")}
+                  examples={state.loaded && state.allSessions.length === 0 && state.agents.some(isRunnable)}
+                  onFixLead={openSettings}
                   onOpenWorkspace={() => openModal("workspace")}
                   onOpenChanges={openChanges}
                 />
@@ -392,7 +404,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
             ) : null}
           </div>
 
-          {panel === "overview" ? (
+          {panel === "overview" && !setup ? (
             <OverviewPanel
               git={git}
               onWorkspaces={() => openModal("workspace")}
@@ -402,7 +414,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
               onSettings={openSettings}
             />
           ) : null}
-          {panel === "files" && activeWorkspace !== undefined ? (
+          {panel === "files" && !setup && activeWorkspace !== undefined ? (
             <FileExplorer key={`${activeWorkspace.id}:${explorerTab}`} workspaceId={activeWorkspace.id} git={git} onRefreshGit={refreshGit} initialTab={explorerTab} />
           ) : null}
         </div>
@@ -562,10 +574,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
           theme={theme}
           onTheme={setTheme}
           locale={locale}
-          onLocale={(next) => {
-            setLocale(next);
-            setLocaleState(next);
-          }}
+          onLocale={changeLocale}
         />
       )}
 

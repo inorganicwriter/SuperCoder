@@ -224,15 +224,6 @@
   user-select: none;
 }
 
-.noneHint {
-  flex: 1 1 auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--sc-text-faint);
-  font-size: 14px;
-}
-
 .docked {
   flex: 0 0 auto;
   width: 100%;

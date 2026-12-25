@@ -5,8 +5,8 @@
  */
 
 import { useEffect, useRef, useState } from "react";
-import { userModels } from "../../../shared/domain/model.js";
 import { t } from "../../locale/index.js";
+import { leadStatus } from "../../object/lead.js";
 import { Icon } from "../../render/Icon.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import type { GitSummary } from "../explorer/git-status.js";
@@ -14,11 +14,21 @@ import { COMPOSER_INPUT_ID } from "./input-id.js";
 import { ModelSelector } from "./ModelSelector.js";
 import styles from "./composer.module.css";
 
+/** 发不出去时说明原因，点一下就到能解决它的设置页。 */
+const LEAD_HINT = {
+  noModel: { key: "composer.noModel", section: "models" },
+  noKey: { key: "composer.noKey", section: "models" },
+  agentUnavailable: { key: "composer.agentUnavailable", section: "agents" },
+} as const;
+
+const EXAMPLES = ["composer.exampleIntro", "composer.exampleReview", "composer.exampleTests"] as const;
+
 export function Composer({
   workspaceName,
   git,
   restored,
-  onOpenModels,
+  examples,
+  onFixLead,
   onOpenWorkspace,
   onOpenChanges,
 }: {
@@ -26,7 +36,9 @@ export function Composer({
   readonly git: GitSummary | null;
   /** 回撤后要还回输入框的原文。 */
   readonly restored: { readonly sessionId: string; readonly text: string } | null;
-  readonly onOpenModels: () => void;
+  /** 第一次对话时在下面给几个例子，点了只填进输入框，不直接发。 */
+  readonly examples: boolean;
+  readonly onFixLead: (section: "models" | "agents") => void;
   readonly onOpenWorkspace: () => void;
   readonly onOpenChanges: () => void;
 }): JSX.Element {
@@ -49,18 +61,9 @@ export function Composer({
     input.current?.focus();
   }, [restored]);
   const disabled = state.status !== "open";
-  const profiles = userModels(state.models);
-  const usingExternalAgent = state.superagent.kind === "agent";
-  const activeExternalId = state.superagent.kind === "agent" ? state.superagent.agentId : null;
-  const activeAgent = activeExternalId === null ? undefined : state.agents.find((agent) => agent.id === activeExternalId);
-  const agentReady =
-    activeAgent !== undefined && activeAgent.installed && activeAgent.level !== null && activeAgent.level !== 4;
-  // 外部 Superagent 启用时不再要求配置 API 模型；仅检查所选外部 Agent 是否就绪。
-  const noModel = state.status === "open" && !usingExternalAgent && profiles.length === 0;
-  const active = profiles.find((profile) => profile.default);
-  const noKey = state.status === "open" && !usingExternalAgent && active !== undefined && !active.hasKey;
-  const agentBlocked = state.status === "open" && usingExternalAgent && !agentReady;
-  const blocked = agentBlocked || noModel || noKey;
+  // 数据还没读到时先不说缺模型。
+  const lead = disabled ? "ready" : state.loaded ? leadStatus(state) : "checking";
+  const blocked = lead !== "ready";
 
   // 开始新对话就能直接打字。
   const drafting = state.activeSessionId === null;
@@ -87,19 +90,8 @@ export function Composer({
     });
   };
 
-  const hint = agentBlocked
-    ? t("composer.agentUnavailable")
-    : noModel
-      ? t("composer.noModel")
-      : noKey
-        ? t("composer.noKey")
-        : question !== undefined
-          ? ""
-          : state.busy
-            ? text.trim() === ""
-              ? t("composer.busy")
-              : t("composer.willInterrupt")
-            : "";
+  const fix = lead === "ready" || lead === "checking" ? null : LEAD_HINT[lead];
+  const hint = question !== undefined || !state.busy ? "" : text.trim() === "" ? t("composer.busy") : t("composer.willInterrupt");
 
   return (
     <div>
@@ -159,9 +151,21 @@ export function Composer({
             <span className={styles.deleted}>−{git.deletions.toLocaleString()}</span>
           </button>
         )}
-        <span className={styles.hint} role="status">{hint}</span>
-        <ModelSelector onOpenModels={onOpenModels} />
+        <span className={styles.hint} role="status">
+          {fix === null ? hint : <button type="button" className={styles.fix} title={t(fix.key)} onClick={() => onFixLead(fix.section)}>{t(fix.key)}</button>}
+        </span>
+        <ModelSelector onOpenModels={() => onFixLead("models")} />
       </div>
+      {examples ? (
+        // 开始打字后只隐藏、不移除，居中的输入框才不会跳。
+        <ul className={styles.examples} aria-label={t("composer.examples")} style={{ visibility: text === "" ? "visible" : "hidden" }}>
+          {EXAMPLES.map((key) => (
+            <li key={key}>
+              <button type="button" onClick={() => { setText(t(key)); input.current?.focus(); }}>{t(key)}</button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

@@ -5,6 +5,7 @@
 import { useState } from "react";
 import type { ProviderStatus } from "../../../shared/domain/provider.js";
 import { t } from "../../locale/index.js";
+import { isRunnable } from "../../object/lead.js";
 import { Icon } from "../../render/Icon.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { Select, type SelectOption } from "../../render/Select.js";
@@ -13,9 +14,6 @@ import styles from "../settings/rows.module.css";
 import { AgentDetail } from "./AgentDetail.js";
 import { CustomAgentForm } from "./CustomAgentForm.js";
 import { describeSelection } from "./model-options.js";
-
-/** 能派任务的：装好了，且不是只能读历史。 */
-export const isRunnable = (agent: ProviderStatus): boolean => agent.installed && agent.level !== null && agent.level !== 4;
 
 const NETWORK_BADGE = { inherit: null, direct: "agent.badgeDirect", proxy: "agent.badgeProxy", offline: "agent.badgeOffline" } as const;
 

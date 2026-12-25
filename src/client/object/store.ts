@@ -67,6 +67,10 @@ export interface ClientState {
   readonly models: readonly ModelProfileView[];
   readonly servers: readonly McpServer[];
   readonly capsules: readonly Capsule[];
+  /** 工作区、模型和对话列表都读到过一次：在这之前，"没有"可能只是还没读到。 */
+  readonly loaded: boolean;
+  /** 本机 Agent 查过一次；第一次要逐个探测程序，比其他数据慢。 */
+  readonly agentsLoaded: boolean;
   readonly error: string | null;
   readonly busy: boolean;
 }
@@ -87,6 +91,8 @@ const EMPTY: ClientState = {
   models: [],
   servers: [],
   capsules: [],
+  loaded: false,
+  agentsLoaded: false,
   error: null,
   busy: false,
 };
@@ -191,15 +197,27 @@ export class ClientStore {
       }
       this.patch({ workspaces: workspaces.items, activeWorkspaceId: activeId });
       const wsParam = activeId !== "" ? { workspaceId: activeId } : {};
-      const [agents, customAgents, models, servers, superagent] = await Promise.all([
-        this.connection.rpc("agent.list", wsParam),
+      // 探测 Agent 可能要几秒，不让对话和模型等它。
+      const detecting = this.connection.rpc("agent.list", wsParam).then(
+        (agents) => {
+          // 等待期间换了工作区：那边会自己读一份，这份的沙箱设置已经不对。
+          this.patch(this.state.activeWorkspaceId === activeId ? { agents, agentsLoaded: true } : { agentsLoaded: true });
+        },
+        (error: unknown) => {
+          this.patch({ agentsLoaded: true });
+          this.fail(error);
+        },
+      );
+      const [customAgents, models, servers, superagent] = await Promise.all([
         this.connection.rpc("agent.custom.list", {}),
         this.connection.rpc("model.list", {}),
         this.connection.rpc("mcp.list", {}),
         this.connection.rpc("superagent.get", {}).catch(() => DEFAULT_SUPERAGENT_CONFIG),
       ]);
-      this.patch({ agents, customAgents, models, servers, superagent });
+      this.patch({ customAgents, models, servers, superagent });
       if (activeId !== "") await this.loadSessions();
+      this.patch({ loaded: true });
+      await detecting;
     } catch (error) {
       this.fail(error);
     }
@@ -267,14 +285,17 @@ export class ClientStore {
     this.patch({ activeSessionId: null, view: null, tasks: [], capsules: [], busy: false });
   }
 
-  async addWorkspace(path: string): Promise<void> {
+  /** 返回 false 表示没加上，原因已显示；填的路径由调用方留着，方便改。 */
+  async addWorkspace(path: string): Promise<boolean> {
     this.clearError();
     try {
       const workspace = await this.connection.rpc("workspace.add", { path });
       await this.refreshAll();
       await this.selectWorkspace(workspace.id);
+      return true;
     } catch (error) {
       this.fail(error);
+      return false;
     }
   }
 
