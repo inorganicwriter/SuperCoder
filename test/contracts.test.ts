@@ -26,7 +26,7 @@ describe("Core Protocol and Contract Specifications", () => {
   });
 
   it("maintains complete and stable session event schemas", () => {
-    expect(EVENT_TYPES).toHaveLength(25);
+    expect(EVENT_TYPES).toHaveLength(26);
     const shape = shapeOf();
     expect(shape.startsWith("user/message:seq,at,text,attachments")).toBe(true);
     expect(shape).toContain("session/repaired:seq,at,truncatedBytes");

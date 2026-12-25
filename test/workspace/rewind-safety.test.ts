@@ -6,7 +6,10 @@
  */
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
+import { WebSocket } from "ws";
+import type { ServerFrame } from "../../src/shared/protocol/rpc.js";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { startHost, type RunningHost } from "../../src/host/index.js";
@@ -15,8 +18,8 @@ import { silentLogger } from "../../src/host/boot/logger.js";
 import { sessionLogFile } from "../../src/host/boot/paths.js";
 import { createTestBackend } from "../../src/host/boot/secrets.js";
 import { openLog, type SessionLog } from "../../src/host/session/log.js";
-import { recordBaseline } from "../../src/host/workspace/baseline.js";
 import { snapshotWorkspace } from "../../src/host/workspace/snapshot.js";
+import { takeSnapshot } from "../../src/host/workspace/snapshot-store.js";
 import type { MethodName, MethodParams, MethodResult } from "../../src/shared/protocol/methods.js";
 import { seedModel } from "../helpers/model.js";
 import { makeTempHome } from "../helpers/temp.js";
@@ -91,9 +94,9 @@ async function setup(options: { readonly fetchImpl?: typeof fetch; readonly repo
   };
   const startTask = (taskId = "task_1"): Promise<void> =>
     withLog(async (log) => {
-      const files = snapshotWorkspace(ws).files.map((file) => ({ ...file }));
-      const { seq } = log.append("snapshot/taken", { taskId, files });
-      await recordBaseline({ root: ws, logPath, taskId, snapshotSeq: seq });
+      await takeSnapshot({ logPath, append: (type, payload) => log.append(type, payload) }, ws, taskId, (error) => {
+        throw error;
+      });
     });
   return { ws, write, read, boot, sessionId, workspaceId, logPath, withLog, startTask };
 }
@@ -271,12 +274,62 @@ describe("Rewind Safety", () => {
     expect(f.read("a.txt")).toBe("agent edit\n");
   });
 
+  it("leaves file lists kept in older logs out of what the window receives", async () => {
+    const f = await setup();
+    await f.withLog((log) => {
+      log.append("snapshot/taken", { taskId: "task_old", files: [{ path: "a.txt", mtimeMs: 1, size: 9 }] });
+    });
+    const host = await f.boot();
+    const ws = new WebSocket(`ws://127.0.0.1:${String(host.port)}/ws?token=${host.token}`, { headers: { Origin: `http://127.0.0.1:${String(host.port)}` } });
+    try {
+      const received = new Promise<ServerFrame>((done, reject) => {
+        ws.on("error", reject);
+        ws.on("message", (raw: unknown) => {
+          const frame = JSON.parse(String(raw)) as ServerFrame;
+          if (frame.kind === "events") done(frame);
+        });
+      });
+      ws.on("open", () => ws.send(JSON.stringify({ kind: "subscribe", sessionId: f.sessionId, sinceSeq: 0 })));
+      // 事件本身还在，序号才接得上；只是不带清单。
+      expect(await received).toMatchObject({ events: [{ type: "snapshot/taken", taskId: "task_old", files: [] }] });
+    } finally {
+      ws.close();
+    }
+  });
+
+  it("refuses to touch files when the file list is missing or damaged", async () => {
+    const f = await setup();
+    f.write(".gitignore", "private.txt\n");
+    f.write("private.txt", "only copy\n");
+    await f.startTask();
+    // 任务期间改了忽略规则：没有清单的话，这个原有文件看起来就像是新增的。
+    f.write(".gitignore", "");
+    f.write("a.txt", "agent edit\n");
+    const dir = join(f.logPath, "..", "snapshots");
+    const [name] = readdirSync(dir);
+    const file = join(dir, name!);
+    const intact = readFileSync(file);
+    const host = await f.boot();
+    for (const damage of [() => rmSync(file), () => writeFileSync(file, intact.subarray(0, 20)), () => writeFileSync(file, gzipSync(""))]) {
+      damage();
+      const error = await errorOf(host, "message.rewind.preview", { sessionId: f.sessionId, toSeq: 0 });
+      expect(error.code).toBe("unsupported");
+      expect(error.message).toContain("清单");
+    }
+    expect(f.read("a.txt")).toBe("agent edit\n");
+    writeFileSync(file, intact);
+    const { preview } = await previewAndRewind(host, f.sessionId);
+    expect(preview.remove).toEqual([]);
+    expect(f.read("private.txt")).toBe("only copy\n");
+    expect(f.read("a.txt")).toBe("original\n");
+  });
+
   it("still rewinds sessions recorded with the older stash baseline without deleting user files", async () => {
     const f = await setup();
     f.write("a.txt", "my uncommitted work\n");
     f.write("notes.md", "my notes\n");
-    await f.withLog((log) => {
-      log.append("snapshot/taken", { taskId: "task_old", files: snapshotWorkspace(f.ws).files.map((file) => ({ ...file })) });
+    await f.withLog(async (log) => {
+      log.append("snapshot/taken", { taskId: "task_old", files: (await snapshotWorkspace(f.ws)).files.map((file) => ({ ...file })) });
     });
     const dir = join(f.logPath, "..", "baselines");
     mkdirSync(dir, { recursive: true });

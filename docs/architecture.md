@@ -153,7 +153,7 @@ sequenceDiagram
 ```
 
 1. **Exclusive Write Locks**: Prevents concurrent write jobs from overlapping in the same directory.
-2. **Fast Snapshots**: Records filesystem stat metadata (`mtime` + `size`) across thousands of files in sub-second timeframes.
+2. **Fast Snapshots**: Records filesystem stat metadata (`mtime` + `size`) across thousands of files in sub-second timeframes without blocking the host. The compressed file list lives beside the session log, which keeps only a reference and checksum.
 3. **Git-Powered Rollback**: Before each write task, the full working tree (including uncommitted and untracked files) is stored as a Git commit under `refs/supercoder/baselines/`, without touching the user's index, stash, or branches. Rewind restores from that baseline after the user confirms the file list. It is refused while a turn or task is running in the workspace, or when the baseline is missing. Git-ignored files and existing commits are left as they are.
 
 ---

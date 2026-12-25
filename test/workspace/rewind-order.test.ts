@@ -19,8 +19,7 @@ import type { ErrorCode } from "../../src/shared/protocol/errors.js";
 import type { MethodName, MethodParams, MethodResult } from "../../src/shared/protocol/methods.js";
 import type { SessionMeta } from "../../src/shared/session/events.js";
 import { openLog } from "../../src/host/session/log.js";
-import { recordBaseline } from "../../src/host/workspace/baseline.js";
-import { snapshotWorkspace } from "../../src/host/workspace/snapshot.js";
+import { takeSnapshot } from "../../src/host/workspace/snapshot-store.js";
 import { makeTempHome } from "../helpers/temp.js";
 
 const logger = silentLogger();
@@ -88,11 +87,10 @@ describe("Rewind Failure Log Handling", () => {
     const logPath = sessionLogFile(temp.paths, sessionId);
     const opened = openLog(logPath, meta(workspaceId));
     if (!opened.ok) throw new Error(`打开日志失败：${opened.error.message}`);
-    const { seq } = opened.value.log.append("snapshot/taken", {
-      taskId: "task_1",
-      files: snapshotWorkspace(workspaceDir).files.map((file) => ({ ...file })),
+    const log = opened.value.log;
+    await takeSnapshot({ logPath, append: (type, payload) => log.append(type, payload) }, workspaceDir, "task_1", (error) => {
+      throw error;
     });
-    await recordBaseline({ root: workspaceDir, logPath, taskId: "task_1", snapshotSeq: seq });
     writeFileSync(join(workspaceDir, "a.txt"), "被 Agent 改过\n", "utf8");
     opened.value.log.append("user/message", { text: "随便说一句", attachments: [] });
     opened.value.log.close();

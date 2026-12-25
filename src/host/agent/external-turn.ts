@@ -14,8 +14,7 @@ import type { SessionEvent } from "../../shared/session/events.js";
 import { messageOf } from "../boot/failure.js";
 import type { DockerAvailability } from "../boot/docker-runtime.js";
 import type { Logger } from "../boot/logger.js";
-import { recordBaseline } from "../workspace/baseline.js";
-import { snapshotWorkspace } from "../workspace/snapshot.js";
+import { takeSnapshot } from "../workspace/snapshot-store.js";
 import type { AgentSandboxPreferences, CompiledSandboxEnv } from "../delegation/sandbox-preferences.js";
 import type { AgentNetworkProxy } from "../delegation/network-proxy.js";
 import type { ProviderSelect, ResolvedProvider } from "../delegation/provider-select.js";
@@ -321,16 +320,9 @@ export class ExternalTurnRunner {
 
       if (workspace !== "" && existsSync(workspace)) {
         try {
-          const snapshot = snapshotWorkspace(workspace);
-          const { seq: snapshotSeq } = session.append("snapshot/taken", {
-            taskId: input.turnId,
-            files: snapshot.files.map((file) => ({
-              path: file.path,
-              mtimeMs: file.mtimeMs,
-              size: file.size,
-            })),
+          await takeSnapshot(session, workspace, input.turnId, (error) => {
+            throw error;
           });
-          await recordBaseline({ root: workspace, logPath: session.logPath, taskId: input.turnId, snapshotSeq });
         } catch (error) {
           this.deps.logger.warn(
             { error: messageOf(error), turnId: input.turnId },

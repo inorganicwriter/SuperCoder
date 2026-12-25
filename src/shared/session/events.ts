@@ -136,6 +136,7 @@ export const EVENT = {
     answer: z.string(),
   }),
 
+  /** 旧版本的快照：文件清单直接写在日志里。现在只读不写，见 snapshot/saved。 */
   "snapshot/taken": z.object({
     ...S,
     taskId: z.string(),
@@ -163,6 +164,15 @@ export const EVENT = {
   "session/repaired": z.object({
     ...S,
     truncatedBytes: z.number().int().nonnegative(),
+  }),
+
+  /** 写任务开始前的快照。清单单独存放（见 workspace/snapshot-store.ts），这里只留引用。 */
+  "snapshot/saved": z.object({
+    ...S,
+    taskId: z.string(),
+    /** 清单内容的 sha256，也是它的文件名。 */
+    list: z.string().regex(/^[0-9a-f]{64}$/),
+    count: z.number().int().nonnegative(),
   }),
 
   /**

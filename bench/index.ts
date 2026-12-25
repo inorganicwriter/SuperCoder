@@ -230,7 +230,7 @@ async function main(): Promise<void> {
       writeFileSync(join(bucket, `file-${index}.txt`), "x");
     }
     const snapshotBegin = performance.now();
-    const snapshot = snapshotWorkspace(filesDir);
+    const snapshot = await snapshotWorkspace(filesDir);
     const snapshotMs = performance.now() - snapshotBegin;
     record({
       id: 2,

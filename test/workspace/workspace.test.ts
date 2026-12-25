@@ -13,7 +13,7 @@ import { snapshotWorkspace, diffSnapshots, pathsToRestore } from "../../src/host
 import { makeTempHome } from "../helpers/temp.js";
 
 describe("Workspace Snapshot", () => {
-  it("scans metadata of 5000 files within 300ms", () => {
+  it("scans metadata of 5000 files within 300ms", async () => {
     const home = makeTempHome();
     try {
       const root = join(home.home, "ws");
@@ -25,7 +25,7 @@ describe("Workspace Snapshot", () => {
         }
       }
       const started = process.hrtime.bigint();
-      const snapshot = snapshotWorkspace(root);
+      const snapshot = await snapshotWorkspace(root);
       const elapsedMs = Number(process.hrtime.bigint() - started) / 1e6;
       expect(snapshot.files).toHaveLength(5_000);
       expect(elapsedMs).toBeLessThan(300);

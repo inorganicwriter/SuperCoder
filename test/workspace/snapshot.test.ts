@@ -22,12 +22,12 @@ function touch(root: string, relativePath: string): void {
   writeFileSync(full, "x", "utf8");
 }
 
-function pathsOf(root: string, options = {}): string[] {
-  return snapshotWorkspace(root, options).files.map((file) => file.path).sort();
+async function pathsOf(root: string, options = {}): Promise<string[]> {
+  return (await snapshotWorkspace(root, options)).files.map((file) => file.path).sort();
 }
 
 describe("Workspace Snapshot Directory Filtering", () => {
-  it("skips VCS and dependency directories while including custom build directories", () => {
+  it("skips VCS and dependency directories while including custom build directories", async () => {
     const temp = makeTempHome();
     try {
       touch(temp.home, "src/a.ts");
@@ -39,7 +39,7 @@ describe("Workspace Snapshot Directory Filtering", () => {
       touch(temp.home, "node_modules/pkg/index.js");
       touch(temp.home, ".pnpm-store/v3/x");
 
-      const listed = pathsOf(temp.home);
+      const listed = await pathsOf(temp.home);
       expect(listed).toEqual([
         "dist/bundle.js",
         "lib-electron/main.cjs",
@@ -55,12 +55,12 @@ describe("Workspace Snapshot Directory Filtering", () => {
     }
   });
 
-  it("allows overriding skipDirs for custom test fixtures", () => {
+  it("allows overriding skipDirs for custom test fixtures", async () => {
     const temp = makeTempHome();
     try {
       touch(temp.home, "src/a.ts");
       touch(temp.home, "dist/bundle.js");
-      const listed = pathsOf(temp.home, { skipDirs: new Set(["dist"]) });
+      const listed = await pathsOf(temp.home, { skipDirs: new Set(["dist"]) });
       expect(listed).toEqual(["src/a.ts"]);
     } finally {
       temp.cleanup();
@@ -69,13 +69,13 @@ describe("Workspace Snapshot Directory Filtering", () => {
 });
 
 describe("Workspace Snapshot File Count Limit", () => {
-  it("fails explicitly when file count exceeds maxFiles threshold", () => {
+  it("fails explicitly when file count exceeds maxFiles threshold", async () => {
     const temp = makeTempHome();
     try {
       for (let index = 0; index < 5; index += 1) touch(temp.home, `src/f${String(index)}.ts`);
       let caught: unknown = null;
       try {
-        snapshotWorkspace(temp.home, { maxFiles: 3 });
+        await snapshotWorkspace(temp.home, { maxFiles: 3 });
       } catch (error) {
         caught = error;
       }
@@ -92,11 +92,11 @@ describe("Workspace Snapshot File Count Limit", () => {
     }
   });
 
-  it("returns all files when total count is within limits", () => {
+  it("returns all files when total count is within limits", async () => {
     const temp = makeTempHome();
     try {
       for (let index = 0; index < 3; index += 1) touch(temp.home, `src/f${String(index)}.ts`);
-      const snapshot = snapshotWorkspace(temp.home, { maxFiles: 3 });
+      const snapshot = await snapshotWorkspace(temp.home, { maxFiles: 3 });
       expect(snapshot.files).toHaveLength(3);
       expect(snapshot.root).toBe(temp.home);
       expect(snapshot.takenAt.length).toBeGreaterThan(0);

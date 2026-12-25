@@ -56,10 +56,10 @@ import { createMcpToolSource } from "./mcp/bridge.js";
 import { McpRegistry } from "./mcp/registry.js";
 import { WorkspaceRegistry } from "./workspace/entity.js";
 import { WorkspaceLocks } from "./workspace/locks.js";
-import { collectBaselineRefs, recordBaseline } from "./workspace/baseline.js";
+import { collectBaselineRefs } from "./workspace/baseline.js";
 import { restoreFiles } from "./workspace/git.js";
 import { planRewind, removeAddedFiles, restoreLineEndings, type RewindPlan } from "./workspace/rewind.js";
-import { snapshotWorkspace } from "./workspace/snapshot.js";
+import { takeSnapshot } from "./workspace/snapshot-store.js";
 import {
   applyTaskWorktree,
   diffTaskWorktree,
@@ -570,12 +570,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
       const acquired = locks.acquire(workspaceId, mergeLockId, params.sessionId);
       if (!acquired.ok) fail("busy", acquired.error);
       try {
-        const snapshot = snapshotWorkspace(root);
-        const { seq: snapshotSeq } = session.append("snapshot/taken", {
-          taskId: params.taskId,
-          files: snapshot.files.map((file) => ({ path: file.path, mtimeMs: file.mtimeMs, size: file.size })),
-        });
-        await recordBaseline({ root, logPath: session.logPath, taskId: params.taskId, snapshotSeq }).catch((error: unknown) => {
+        await takeSnapshot(session, root, params.taskId, (error) => {
           logger.warn({ taskId: params.taskId, error: messageOf(error) }, "记录 Git 基线失败，本次合入将无法回撤文件");
         });
         const outcome = await applyTaskWorktree(paths.worktreesDir, meta, { removeOnSuccess: true });
@@ -881,7 +876,8 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
       if (previous !== undefined) previous();
       const unsubscribe = session.subscribe((events) => hubEvents.publish(sessionId, events));
       subscriptions.set(sessionId, unsubscribe);
-      return session.since(sinceSeq);
+      // 旧对话的快照清单还写在日志里，可能有几 MB；界面用不到，补发时略去。
+      return session.since(sinceSeq).map((event) => (event.type === "snapshot/taken" ? { ...event, files: [] } : event));
     },
     onUnsubscribe: (sessionId) => {
       const previous = subscriptions.get(sessionId);

@@ -18,6 +18,7 @@ import { readBaselineRef, writeWorkingTree } from "./baseline.js";
 import { hasGitCommit, isGitRepo, restoreFiles } from "./git.js";
 import { parseRawDiffZ } from "./raw-diff.js";
 import { diffSnapshots, SKIP_DIRS, snapshotWorkspace, type SnapshotFile } from "./snapshot.js";
+import { isSnapshotEvent, readSnapshotFiles } from "./snapshot-store.js";
 
 const SUBMODULE_MODE = "160000";
 
@@ -51,14 +52,18 @@ export async function planRewind(input: {
 }): Promise<RewindPlan> {
   const { events, toSeq, root, logPath } = input;
   const nothing = planOf({ restore: [], remove: [], unrecoverable: [], gitRef: null, originalSizes: new Map() }, "");
-  const earliest = events.find((event) => event.type === "snapshot/taken" && event.seq > toSeq);
-  if (earliest?.type !== "snapshot/taken") return nothing;
+  const earliest = events.filter(isSnapshotEvent).find((event) => event.seq > toSeq);
+  if (earliest === undefined) return nothing;
+  const before = await readSnapshotFiles(logPath, earliest);
+  if (before === null) {
+    fail("unsupported", "任务开始前的文件清单缺失或已损坏，无法判断哪些文件是你原有的。回撤已取消，没有改动任何文件。");
+  }
 
   const recorded = readBaselineRef(logPath, earliest.taskId, earliest.seq);
   const usable = recorded !== null && (await hasGitCommit(root, recorded));
   if (!usable) {
     // 没有基线也可能根本没有文件变化，那就只回撤对话。
-    const diff = diffSnapshots(earliest.files, snapshotWorkspace(root).files);
+    const diff = diffSnapshots(before, (await snapshotWorkspace(root)).files);
     if (diff.added.length + diff.changed.length + diff.removed.length === 0) return nothing;
     fail(
       "unsupported",
@@ -78,7 +83,7 @@ export async function planRewind(input: {
   const entries = diff.code === 0 && !diff.overflowed ? parseRawDiffZ(diff.stdout) : null;
   if (entries === null) fail("storage_failed", "比较任务前后的文件失败，回撤已取消，没有改动任何文件。");
 
-  const preexisting = new Map(earliest.files.map((file) => [pathKey(file.path), file]));
+  const preexisting = new Map(before.map((file) => [pathKey(file.path), file]));
   const restore: string[] = [];
   const remove: string[] = [];
   const unrecoverable: string[] = [];
@@ -93,14 +98,14 @@ export async function planRewind(input: {
       continue;
     }
     // 快照里已有、基线里没有：当时被忽略（或旧版基线不含未跟踪文件）。是用户原有的文件，绝不删。
-    const before = preexisting.get(pathKey(entry.path));
-    if (before === undefined) remove.push(entry.path);
-    else if (differsFromSnapshot(root, before)) unrecoverable.push(entry.path);
+    const original = preexisting.get(pathKey(entry.path));
+    if (original === undefined) remove.push(entry.path);
+    else if (differsFromSnapshot(root, original)) unrecoverable.push(entry.path);
   }
   const originalSizes = new Map<string, number>();
   for (const path of restore) {
-    const before = preexisting.get(pathKey(path));
-    if (before !== undefined) originalSizes.set(path, before.size);
+    const original = preexisting.get(pathKey(path));
+    if (original !== undefined) originalSizes.set(path, original.size);
   }
   return planOf({ restore, remove, unrecoverable, gitRef: recorded, originalSizes }, tree.value);
 }

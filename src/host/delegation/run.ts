@@ -26,8 +26,7 @@ import type { DockerAvailability } from "../boot/docker-runtime.js";
 import type { Logger } from "../boot/logger.js";
 import { fail, isRpcFailure, messageOf } from "../boot/failure.js";
 import type { SessionHandle } from "../session/handle.js";
-import { recordBaseline } from "../workspace/baseline.js";
-import { snapshotWorkspace } from "../workspace/snapshot.js";
+import { takeSnapshot } from "../workspace/snapshot-store.js";
 import {
   applyTaskWorktree,
   commitWorktreeChanges,
@@ -217,7 +216,7 @@ export class DelegationRunner {
       const acquired = locks.acquire(input.workspaceId, childId, input.session.sessionId);
       if (!acquired.ok) fail("busy", acquired.error);
       try {
-        await this.saveGitBaseline(input, childId, this.takeSnapshot(input, childId));
+        await this.snapshot(input, childId);
       } catch (error) {
         locks.release(input.workspaceId, childId);
         // 快照自己给过下一步（例如超过文件数上限）就原样抛，别拼第二个"下一步"。
@@ -464,7 +463,7 @@ export class DelegationRunner {
       }
       try {
         try {
-          await this.saveGitBaseline(input, childId, this.takeSnapshot(input, childId));
+          await this.snapshot(input, childId);
         } catch (error) {
           this.deps.logger.warn({ childId, error: messageOf(error) }, "合入 Worktree 前记录主工作区快照失败");
         }
@@ -491,25 +490,10 @@ export class DelegationRunner {
     });
   }
 
-  /** 返回快照事件的 seq，基线按它存放。 */
-  private takeSnapshot(input: DispatchInput, childId: string): number {
-    const snapshot = snapshotWorkspace(input.workspacePath);
-    return input.session.append("snapshot/taken", {
-      taskId: childId,
-      files: snapshot.files.map((file) => ({
-        path: file.path,
-        mtimeMs: file.mtimeMs,
-        size: file.size,
-      })),
-    }).seq;
-  }
-
-  private async saveGitBaseline(input: DispatchInput, childId: string, snapshotSeq: number): Promise<void> {
-    try {
-      await recordBaseline({ root: input.workspacePath, logPath: input.session.logPath, taskId: childId, snapshotSeq });
-    } catch (error) {
+  private snapshot(input: DispatchInput, childId: string): Promise<void> {
+    return takeSnapshot(input.session, input.workspacePath, childId, (error) => {
       this.deps.logger.warn({ childId, error: messageOf(error) }, "记录 Git 基线失败，本次任务将无法回撤文件");
-    }
+    });
   }
 }
 

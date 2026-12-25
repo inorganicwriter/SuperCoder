@@ -304,7 +304,7 @@ describe("External Agent as Superagent", () => {
     expect(receivedRequests[0]?.resumeSessionId).toBeUndefined();
     expect(receivedRequests[0]?.superagentMcp?.url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/mcp$/);
     expect(receivedRequests[0]?.superagentMcp?.bearerToken).toMatch(/^[0-9a-f]{64}$/);
-    expect(session.allEvents().some((ev) => ev.type === "snapshot/taken" && ev.taskId === turn1.turnId)).toBe(true);
+    expect(session.allEvents().some((ev) => ev.type === "snapshot/saved" && ev.taskId === turn1.turnId)).toBe(true);
     expect(session.view().messages.map((m) => m.text)).toEqual(["先分析工作区", "第 1 轮回答"]);
 
     // 第二轮：自动续用第一轮的原生会话 ID

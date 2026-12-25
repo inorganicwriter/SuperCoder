@@ -100,7 +100,7 @@ function setup(failAt: number) {
 
 describe("Workspace Lock Release on Dispatch Failure", () => {
   it("releases workspace lock and throws error when session log append fails", async () => {
-    // 第 1 次写 = snapshot/taken，第 2 次 = delegation/spawn。
+    // 第 1 次写 = snapshot/saved，第 2 次 = delegation/spawn。
     const fixture = setup(2);
     try {
       let caught: unknown = null;
@@ -134,7 +134,7 @@ describe("Workspace Lock Release on Dispatch Failure", () => {
   });
 
   it("releases workspace lock even when snapshot creation fails", async () => {
-    // 第 1 次写 = snapshot/taken 就失败。
+    // 第 1 次写 = snapshot/saved 就失败。
     const fixture = setup(1);
     try {
       let caught: unknown = null;
