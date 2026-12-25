@@ -1,14 +1,15 @@
 /**
  * 右侧文件栏：文件树 + 预览 + git 变更。只读。
  *
- * 数据来自主进程的三个只读接口（/files/list、/files/read、/git/status），
+ * 数据来自主进程的只读接口（/files/list、/files/read、/git/status、/git/diff），
  * 都要带令牌，路径都被限制在当前工作区根之内。目录懒加载：点开才请求。
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../locale/index.js";
 import { Icon } from "../../render/Icon.js";
-import { api, loadGitStatus, type GitSummary } from "./git-status.js";
+import { DiffView } from "../../render/DiffView.js";
+import { api, type FileDiff, type GitSummary } from "./git-status.js";
 import styles from "./explorer.module.css";
 
 interface FileEntry {
@@ -47,6 +48,9 @@ async function loadDirectory(
   }
 }
 
+/** 改动清单最多列这么多行，再多只报数量。 */
+const MAX_CHANGES = 500;
+
 const WIDTH_KEY = "sc.explorerWidth";
 const SPLIT_KEY = "sc.explorerSplit";
 
@@ -75,9 +79,13 @@ function readWidth(): number {
 
 export function FileExplorer({
   workspaceId,
+  git,
+  onRefreshGit,
   initialTab = "files",
 }: {
   readonly workspaceId: string;
+  readonly git: GitSummary | null;
+  readonly onRefreshGit: () => void;
   readonly initialTab?: ExplorerTab;
 }): JSX.Element {
   const [width, setWidth] = useState<number>(readWidth);
@@ -154,7 +162,7 @@ export function FileExplorer({
   const [expanded, setExpanded] = useState<Record<string, FileEntry[]>>({});
   const [openDirs, setOpenDirs] = useState<Record<string, boolean>>({});
   const [preview, setPreview] = useState<Preview | null>(null);
-  const [git, setGit] = useState<GitSummary | null>(null);
+  const [diff, setDiff] = useState<FileDiff | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
@@ -163,8 +171,6 @@ export function FileExplorer({
     setError(root.error);
     setExpanded({});
     setOpenDirs({});
-    const status = await loadGitStatus(workspaceId);
-    if (status !== null) setGit(status);
   }, [workspaceId]);
 
   useEffect(() => {
@@ -203,6 +209,31 @@ export function FileExplorer({
       setError(t("explorer.readFailed"));
     }
   };
+
+  const openDiff = useCallback(async (path: string): Promise<void> => {
+    const request = api(`/git/diff?workspaceId=${encodeURIComponent(workspaceId)}&path=${encodeURIComponent(path)}`);
+    if (request === null) return;
+    try {
+      const response = await fetch(request.url, { headers: request.headers });
+      const body = (await response.json()) as FileDiff & { error?: string };
+      if (!response.ok || body.error !== undefined) {
+        setError(body.error ?? t("explorer.readFailed"));
+        return;
+      }
+      setDiff(body);
+      setError(null);
+    } catch {
+      setError(t("explorer.readFailed"));
+    }
+  }, [workspaceId]);
+
+  // 一轮结束或手动刷新后，正开着的差异也要跟着更新；文件已不在清单里就收起。
+  const openPath = diff?.path ?? null;
+  useEffect(() => {
+    if (openPath === null || git === null) return;
+    if (git.changes.some((change) => change.path === openPath)) void openDiff(openPath);
+    else setDiff(null);
+  }, [git, openDiff, openPath]);
 
   const changedPaths = new Set((git?.changes ?? []).map((change) => change.path));
 
@@ -246,6 +277,9 @@ export function FileExplorer({
       );
     });
 
+  // 两个标签各记各的：文件页看全文，更改页看差异。
+  const shown = tab === "files" ? preview : diff;
+
   return (
     <div ref={panelRef} className={styles.panel} style={{ width }}>
       <div
@@ -273,7 +307,7 @@ export function FileExplorer({
             className={tab === "git" ? `${styles.tab} ${styles.tabOn}` : styles.tab}
             onClick={() => setTab("git")}
           >
-            {t("explorer.git")}
+            {t("overview.changes")}
             {git === null || git.changes.length === 0 ? null : (
               <span className={styles.count}>{git.changes.length}</span>
             )}
@@ -284,7 +318,10 @@ export function FileExplorer({
           className={styles.refresh}
           title={t("explorer.refresh")}
           aria-label={t("explorer.refresh")}
-          onClick={() => void refresh()}
+          onClick={() => {
+            void refresh();
+            onRefreshGit();
+          }}
         >
           <Icon name="refresh" size={14} />
         </button>
@@ -312,26 +349,30 @@ export function FileExplorer({
               {git.changes.length === 0 ? (
                 <p className={styles.empty}>{t("explorer.noChanges")}</p>
               ) : (
-                git.changes.map((change) => (
-                  <button
-                    key={change.path}
-                    type="button"
-                    className={styles.row}
-                    onClick={() =>
-                      void openFile({ name: change.path, path: change.path, kind: "file", size: 0 })
-                    }
-                  >
-                    <span className={styles.status}>{change.status}</span>
-                    <span className={styles.name}>{change.path}</span>
-                  </button>
-                ))
+                <>
+                  {git.changes.slice(0, MAX_CHANGES).map((change) => (
+                    <button
+                      key={change.path}
+                      type="button"
+                      className={diff?.path === change.path ? `${styles.row} ${styles.rowActive}` : styles.row}
+                      title={change.path}
+                      onClick={() => void openDiff(change.path)}
+                    >
+                      <span className={styles.status}>{change.status === "??" ? "A" : change.status}</span>
+                      <span className={styles.name}>{change.path}</span>
+                    </button>
+                  ))}
+                  {git.changes.length > MAX_CHANGES ? (
+                    <p className={styles.empty}>{t("rewind.more").replace("{n}", String(git.changes.length - MAX_CHANGES))}</p>
+                  ) : null}
+                </>
               )}
             </>
           )}
         </div>
       )}
 
-      {preview === null ? null : (
+      {shown === null ? null : (
         <div className={styles.preview} style={{ height: `${String(Math.round(split * 100))}%` }}>
           <div
             className={styles.splitter}
@@ -341,12 +382,14 @@ export function FileExplorer({
             onDoubleClick={() => { setSplit(0.5); try { window.localStorage.removeItem(SPLIT_KEY); } catch { /* 忽略 */ } }}
           />
           <div className={styles.previewHead}>
-            <span className={styles.previewPath}>{preview.path}</span>
-            <span className={styles.previewSize}>{Math.max(1, Math.round(preview.size / 1024))} KB</span>
+            <span className={styles.previewPath}>{shown.path}</span>
+            {tab === "files" && preview !== null ? (
+              <span className={styles.previewSize}>{Math.max(1, Math.round(preview.size / 1024))} KB</span>
+            ) : null}
             <button
               type="button"
               className={styles.refresh}
-              onClick={() => setPreview(null)}
+              onClick={() => (tab === "files" ? setPreview(null) : setDiff(null))}
               aria-label={t("action.close")}
             >
               <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true">
@@ -354,12 +397,14 @@ export function FileExplorer({
                   </svg>
             </button>
           </div>
-          {preview.binary ? (
+          {shown.binary ? (
             <p className={styles.empty}>{t("explorer.binary")}</p>
+          ) : tab === "git" && diff !== null ? (
+            diff.patch === "" ? <p className={styles.empty}>{t("task.worktreeEmptyDiff")}</p> : <DiffView patch={diff.patch} />
           ) : (
-            <pre className={styles.code}>{preview.content}</pre>
+            <pre className={styles.code}>{preview?.content}</pre>
           )}
-          {preview.truncated ? <p className={styles.empty}>{t("explorer.truncated")}</p> : null}
+          {shown.truncated ? <p className={styles.empty}>{t("explorer.truncated")}</p> : null}
         </div>
       )}
     </div>

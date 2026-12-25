@@ -91,6 +91,11 @@ const EMPTY: ClientState = {
   busy: false,
 };
 
+/** 等审批、等回答时这一轮也还没结束：要能中断，也不能直接开下一轮。 */
+function isBusy(view: DerivedView): boolean {
+  return view.status === "running" || view.status === "awaiting";
+}
+
 /** 新对话用第一条消息的首行作标题，之后可以改名。 */
 function draftTitle(text: string): string {
   const line = text.trim().split("\n", 1)[0] ?? "";
@@ -318,6 +323,8 @@ export class ClientStore {
     this.pendingTurn = null;
     this.patch({ activeSessionId: sessionId, view: null, tasks: [], capsules: [], busy: false });
     this.connection.subscribe(sessionId, 0);
+    // 离开的那个对话可能还在跑，侧栏要显示它此刻的状态。
+    void this.refreshSessions().catch(() => undefined);
     try {
       const tasks = await this.connection.rpc("task.list", { sessionId });
       this.patch({ tasks });
@@ -375,14 +382,14 @@ export class ClientStore {
     for (const event of accepted.apply) this.derivation.apply(event);
     const view = this.derivation.view();
     const turnEnded = accepted.persisted.some((event) => event.type === "turn/end");
-    const busy = view.status === "running" && !turnEnded;
+    // 只看派生出的状态：切回一个正在跑的对话时，补发的历史里也有以前各轮的 turn/end。
+    const busy = isBusy(view);
     this.patch({
       view,
       tasks: [...view.tasks],
       // 共享上下文面板列的是整个工作区：别的对话的胶囊沿用上次读到的，当前对话的取最新派生结果。
       capsules: [...this.state.capsules.filter((capsule) => capsule.sessionId !== sessionId), ...view.capsules],
       busy,
-      ...(turnEnded ? {} : {}),
     });
     if (turnEnded) {
       void this.refreshSessions().catch(() => undefined);
@@ -441,7 +448,7 @@ export class ClientStore {
       this.pendingTurn = result.turnId;
       // 事件可能早于 RPC 回复到达（回合结束时尤为明显）：依据视图状态计算，避免 busy 状态无法解除。
       const view = this.state.view;
-      this.patch({ busy: view === null || view.status === "running" });
+      this.patch({ busy: view === null || isBusy(view) });
       return true;
     } catch (error) {
       this.fail(error);
@@ -497,23 +504,27 @@ export class ClientStore {
     }
   }
 
-  async respondApproval(callId: string, decision: "allow" | "deny", remember: "none" | "turn" | "workspace"): Promise<void> {
+  async respondApproval(callId: string, decision: "allow" | "deny", remember: "none" | "turn" | "workspace"): Promise<boolean> {
     const sessionId = this.state.activeSessionId;
-    if (sessionId === null) return;
+    if (sessionId === null) return false;
     try {
       await this.connection.rpc("approval.respond", { sessionId, callId, decision, remember });
+      return true;
     } catch (error) {
       this.fail(error);
+      return false;
     }
   }
 
-  async answerQuestion(questionId: string, answer: string): Promise<void> {
+  async answerQuestion(questionId: string, answer: string): Promise<boolean> {
     const sessionId = this.state.activeSessionId;
-    if (sessionId === null) return;
+    if (sessionId === null) return false;
     try {
       await this.connection.rpc("question.answer", { sessionId, questionId, answer });
+      return true;
     } catch (error) {
       this.fail(error);
+      return false;
     }
   }
 

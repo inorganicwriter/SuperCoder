@@ -70,7 +70,9 @@
 
 /* 平时收起，悬停或键盘聚焦到这条消息时出现；位置一直留着，内容不会跳。 */
 .userRow:hover .actions,
-.userRow:focus-within .actions {
+.userRow:focus-within .actions,
+.assistant:hover .replyActions,
+.assistant:focus-within .replyActions {
   opacity: 1;
 }
 
@@ -245,7 +247,9 @@
 
 .toolDetail {
   flex: 1 1 100%;
+  max-height: 280px;
   margin: 0;
+  overflow: auto;
   padding: 8px 10px;
   border-radius: 8px;
   background: var(--sc-bg-sunken);
@@ -530,4 +534,65 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+/* 位置一直留着，悬停时只改透明度，内容不会跳。 */
+.replyActions {
+  display: flex;
+  margin: -6px 0 -20px -7px;
+  color: var(--sc-text-faint);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+
+.toolTitle { flex: none; }
+
+.toolSubject {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--sc-text-faint);
+  font-family: var(--sc-font-mono);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--sc-text-faint);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+.toBottom {
+  position: sticky;
+  bottom: 12px;
+  z-index: 5;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  align-self: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--sc-border-strong);
+  border-radius: 999px;
+  background: var(--sc-bg-raised);
+  box-shadow: var(--sc-shadow);
+  color: var(--sc-text-dim);
+}
+
+.taskActions { display: flex; gap: 8px; }
+
+.diffBox {
+  display: flex;
+  max-height: 360px;
+  border: 1px solid var(--sc-border);
+  border-radius: var(--sc-radius-sm);
+  overflow: hidden;
 }

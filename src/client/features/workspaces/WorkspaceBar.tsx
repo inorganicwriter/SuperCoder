@@ -15,7 +15,7 @@ import {
 } from "../../render/SessionProvider.js";
 import styles from "./workspaces.module.css";
 
-export function WorkspaceBar(): JSX.Element {
+export function WorkspaceBar({ onDone }: { readonly onDone: () => void }): JSX.Element {
   const state = useClientState();
   const store = useStore();
   const [path, setPath] = useState("");
@@ -54,7 +54,10 @@ export function WorkspaceBar(): JSX.Element {
                   className={
                     workspace.id === state.activeWorkspaceId ? styles.itemActive : styles.item
                   }
-                  onClick={() => void store.selectWorkspace(workspace.id)}
+                  onClick={() => {
+                    onDone();
+                    void store.selectWorkspace(workspace.id);
+                  }}
                   title={workspace.path}
                 >
                   <span className={styles.name}>{workspace.name}</span>

@@ -4,7 +4,7 @@
   display: flex;
   align-items: flex-end;
   gap: 4px;
-  padding: 7px;
+  padding: 7px 7px 7px 12px;
   border: 1px solid var(--sc-border-strong);
   border-radius: 14px;
   background: var(--sc-bg-raised);
@@ -122,71 +122,5 @@
   color: var(--sc-bg-raised);
 }
 
-/* 「＋」菜单：原版 togglePlusContextMenu 的那三个入口 */
-.plusWrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.plusButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 32px;
-  min-height: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--sc-text-dim);
-  cursor: pointer;
-}
-
-.plusButton:hover {
-  background: var(--sc-hover);
-  color: var(--sc-text);
-}
-
-.plusBackdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-}
-
-.plusMenu {
-  position: absolute;
-  z-index: 41;
-  bottom: calc(100% + 8px);
-  left: 0;
-  width: 240px;
-  margin: 0;
-  padding: 6px;
-  list-style: none;
-  border: 1px solid var(--sc-border);
-  border-radius: 12px;
-  background: var(--sc-bg-raised);
-  box-shadow: var(--sc-shadow-lg);
-}
-
-.plusMenu button {
-  width: 100%;
-  padding: 8px 10px;
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: var(--sc-text);
-  font: inherit;
-  font-size: 13px;
-  text-align: left;
-  cursor: pointer;
-}
-
-.plusMenu button:hover:not(:disabled) {
-  background: var(--sc-hover);
-}
-
-.plusMenu button:disabled {
-  color: var(--sc-text-faint);
-  cursor: not-allowed;
-}
+.chip .added { color: var(--sc-ok); }
+.chip .deleted { color: var(--sc-danger); }

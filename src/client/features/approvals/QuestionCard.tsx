@@ -1,52 +1,29 @@
 /**
- * 提问卡片。遵循架构设计规范（ask_user_decision）：选项点一下就走，也可以自己写。
+ * 提问卡片。遵循架构设计规范（ask_user_decision）：选项点一下就走；
+ * 想自己写，直接在下方输入框回答（见 Composer），不在卡片里再放第二个输入框。
  */
 
-import { useState } from "react";
 import type { QuestionView } from "../../../shared/session/derive.js";
 import { t } from "../../locale/index.js";
 import { useStore } from "../../render/SessionProvider.js";
+import { ChoiceCard } from "./ChoiceCard.js";
 import styles from "./cards.module.css";
 
-export function QuestionCard({ question }: { readonly question: QuestionView }): JSX.Element {
+export function QuestionCard({ question, primary }: { readonly question: QuestionView; readonly primary: boolean }): JSX.Element {
   const store = useStore();
-  const [text, setText] = useState("");
-  const [sent, setSent] = useState(false);
-
-  const answer = (value: string): void => {
-    if (value.trim() === "") return;
-    setSent(true);
-    void store.answerQuestion(question.questionId, value.trim());
-  };
-
   return (
-    <div className={styles.card} id={`sc-question-${question.questionId}`}>
-      <div className={styles.cardTitle}>{t("question.title")}</div>
+    <ChoiceCard
+      id={`sc-question-${question.questionId}`}
+      title={t("question.title")}
+      primary={primary && question.options.length > 0}
+      footer={question.options.length > 0 ? t("question.keys") : t("question.typeBelow")}
+      choices={question.options.map((option, index) => ({
+        key: String.fromCharCode(65 + index),
+        label: option,
+        pick: () => store.answerQuestion(question.questionId, option),
+      }))}
+    >
       <div className={styles.question}>{question.question}</div>
-      {question.options.length > 0 ? (
-        <div className={styles.options}>
-          {question.options.map((option, index) => (
-            <button key={option} type="button" className={styles.option} disabled={sent} onClick={() => answer(option)}>
-              <span className={styles.optionKey} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
-              <span>{option}</span>
-            </button>
-          ))}
-        </div>
-      ) : null}
-      <div className={styles.cardRow}>
-        <input
-          className={styles.input}
-          value={text}
-          placeholder={t("question.answer")}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") answer(text);
-          }}
-        />
-        <button type="button" className={styles.primaryButton} disabled={sent || text.trim() === ""} onClick={() => answer(text)}>
-          {t("action.send")}
-        </button>
-      </div>
-    </div>
+    </ChoiceCard>
   );
 }

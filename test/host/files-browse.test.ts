@@ -9,7 +9,7 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { gitSummary, listDirectory, readPreview } from "../../src/host/files/browse.js";
+import { fileDiff, gitSummary, listDirectory, readPreview } from "../../src/host/files/browse.js";
 
 function makeRoot(): string {
   const root = mkdtempSync(join(tmpdir(), "sc-browse-"));
@@ -103,5 +103,44 @@ describe("Git Status", () => {
     const summary = await gitSummary(root);
     expect(summary).toMatchObject({ branch: "main", additions: 2, deletions: 1 });
     expect(summary.changes.map((change) => change.path).sort()).toEqual(["lines.txt", "loose.txt"]);
+  });
+
+  it("keeps non-ASCII and renamed paths openable and diffs one file at a time", async () => {
+    const root = makeRoot();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    writeFileSync(join(root, "说明 文档.txt"), "旧\n");
+    writeFileSync(join(root, "old.txt"), "same content\nfor rename\n");
+    git("add", ".");
+    git("commit", "-qm", "init");
+    writeFileSync(join(root, "说明 文档.txt"), "新\n");
+    git("mv", "old.txt", "new.txt");
+    mkdirSync(join(root, "extra"));
+    writeFileSync(join(root, "extra", "loose.txt"), "a\nb\n");
+
+    const { changes } = await gitSummary(root);
+    expect(changes.map((change) => change.path).sort()).toEqual(["extra/loose.txt", "new.txt", "说明 文档.txt"].sort());
+
+    expect((await fileDiff(root, "说明 文档.txt")).patch).toMatch(/-旧\r?\n\+新/);
+    expect((await fileDiff(root, "extra/loose.txt")).patch).toBe("@@ -0,0 +1,2 @@\n+a\n+b\n");
+    await expect(fileDiff(root, "../outside.txt")).rejects.toThrow(/越界/);
+  });
+
+  it("does not run a diff program configured by the repository", async () => {
+    const root = makeRoot();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    writeFileSync(join(root, "a.txt"), "one\n");
+    git("add", ".");
+    git("commit", "-qm", "init");
+    git("config", "diff.external", "echo hijacked");
+    writeFileSync(join(root, "a.txt"), "two\n");
+    const { patch } = await fileDiff(root, "a.txt");
+    expect(patch).toContain("+two");
+    expect(patch).not.toContain("hijacked");
   });
 });

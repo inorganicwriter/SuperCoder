@@ -3,6 +3,7 @@
  */
 
 import { useState } from "react";
+import { isTerminalTaskState } from "../../../shared/domain/task.js";
 import { t } from "../../locale/index.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { TASK_WORKTREE_STATE_KEY, TaskSandboxSummary } from "../conversation/TaskSandboxSummary.js";
@@ -133,19 +134,20 @@ export function TaskPanel(): JSX.Element {
                   </label>
                 ) : null}
                 <div className={styles.actions}>
-                  <button
-                    type="button"
-                    className={styles.primaryButton}
-                    onClick={() =>
-                      void store.retryTask(task.taskId, isConfirmed(confirmed, task.taskId))
-                    }
-                    disabled={task.state === "unknown" && !isConfirmed(confirmed, task.taskId)}
-                  >
-                    {t("action.retry")}
-                  </button>
-                  <button type="button" className={styles.secondaryButton} onClick={() => void store.cancelTask(task.taskId)}>
-                    {t("action.cancel")}
-                  </button>
+                  {isTerminalTaskState(task.state) ? (
+                    <button
+                      type="button"
+                      className={styles.primaryButton}
+                      onClick={() => void store.retryTask(task.taskId, isConfirmed(confirmed, task.taskId))}
+                      disabled={task.state === "unknown" && !isConfirmed(confirmed, task.taskId)}
+                    >
+                      {t("action.retry")}
+                    </button>
+                  ) : (
+                    <button type="button" className={styles.secondaryButton} onClick={() => void store.cancelTask(task.taskId)}>
+                      {t("task.stop")}
+                    </button>
+                  )}
                 </div>
               </li>
             ))}

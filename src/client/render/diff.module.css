@@ -1,0 +1,33 @@
+.diff {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  color: var(--sc-text);
+  font-family: var(--sc-font-mono);
+  font-size: 12px;
+  line-height: 1.65;
+  tab-size: 2;
+  user-select: text;
+}
+
+/* 按最长的一行撑开，横向滚动时底色才能铺满。 */
+.inner { width: max-content; min-width: 100%; padding: 6px 0; }
+.line { display: flex; padding-right: 12px; white-space: pre; }
+.add { background: var(--sc-ok-soft); }
+.del { background: var(--sc-danger-soft); }
+
+.number {
+  flex: none;
+  width: 40px;
+  padding-right: 8px;
+  color: var(--sc-text-faint);
+  text-align: right;
+  user-select: none;
+}
+
+.sign { flex: none; width: 14px; color: var(--sc-text-faint); }
+.add .sign { color: var(--sc-ok); }
+.del .sign { color: var(--sc-danger); }
+
+.hunk { padding: 2px 12px 2px 40px; color: var(--sc-text-faint); background: var(--sc-bg-sunken); }
+.file { padding: 8px 12px 4px; font-weight: 600; }

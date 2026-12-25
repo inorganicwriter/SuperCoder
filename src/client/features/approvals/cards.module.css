@@ -10,6 +10,9 @@
   flex-basis: 100%;
 }
 
+/* 接管键盘时给出可见的焦点。 */
+.card:focus { outline: none; border-color: var(--sc-accent-line); }
+
 .cardTitle {
   display: flex;
   align-items: center;
@@ -27,23 +30,6 @@
   background: var(--sc-accent);
 }
 
-.cardBody {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--sc-space-1);
-  color: var(--sc-text-dim);
-  font-size: var(--sc-fs-sm);
-}
-
-.code {
-  font-family: var(--sc-font-mono);
-  background: var(--sc-bg-sunken);
-  padding: 0 var(--sc-space-1);
-  border-radius: var(--sc-radius-sm);
-  color: var(--sc-text);
-}
-
 .detail {
   margin: 0;
   max-height: 200px;
@@ -56,65 +42,6 @@
   font-size: var(--sc-fs-xs);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-}
-
-.scopeHint {
-  font-size: var(--sc-fs-xs);
-  color: var(--sc-text-dim);
-}
-
-.cardRow {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--sc-space-2);
-  flex-wrap: wrap;
-}
-
-.cardActions {
-  display: flex;
-  gap: var(--sc-space-2);
-  flex-wrap: wrap;
-}
-
-.cardActions button {
-  flex: 0 0 auto;
-  white-space: nowrap;
-}
-
-.primaryButton {
-  min-height: var(--sc-control-h);
-  padding: 0 14px;
-  border: 1px solid var(--sc-text);
-  border-radius: 8px;
-  background: var(--sc-text);
-  color: var(--sc-bg-raised);
-  font: inherit;
-  font-size: 13px;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.primaryButton:hover:not(:disabled) {
-  border-color: var(--sc-text);
-  background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg));
-}
-
-.checkbox {
-  display: flex;
-  align-items: center;
-  gap: var(--sc-space-2);
-  font-size: var(--sc-fs-xs);
-  color: var(--sc-text-dim);
-}
-
-.rememberSelect {
-  width: 160px;
-}
-
-.input {
-  flex: 1;
-  min-width: 120px;
 }
 
 .question {
@@ -155,3 +82,7 @@
   font-size: var(--sc-fs-xs);
   text-align: center;
 }
+
+.optionText { display: flex; flex-direction: column; min-width: 0; overflow-wrap: anywhere; }
+.optionHint { color: var(--sc-text-faint); font-size: var(--sc-fs-xs); line-height: 18px; }
+.footer { margin: 0; color: var(--sc-text-faint); font-size: var(--sc-fs-xs); }

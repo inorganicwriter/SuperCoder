@@ -88,6 +88,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
     readonly value: string;
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [restored, setRestored] = useState<{ readonly sessionId: string; readonly text: string } | null>(null);
   const [notifOpen, setNotifOpen] = useState(false);
   // 会话行菜单：位置在打开时按按钮矩形计算一次；fixed 定位，滚动时不需要重算。
   const [rowMenu, setRowMenu] = useState<{
@@ -117,19 +118,38 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
     readBootstrap()?.setTheme?.(theme);
   }, [theme]);
 
-  // 老界面的 Ctrl K（Mac 上 ⌘K）。放在 window 上，输入框里也能唤出。
+  // Ctrl K 搜索、Ctrl N 新对话、Ctrl B 收放侧栏（Mac 上是 ⌘）。放在 window 上，输入框里也能用。
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent): void => {
-      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
-        event.preventDefault();
-        setSearchOpen((open) => !open);
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key !== "k" && key !== "n" && key !== "b") return;
+      event.preventDefault();
+      if (key === "k") setSearchOpen((open) => !open);
+      else if (key === "n") {
+        if (store.snapshot().activeWorkspaceId !== "") void store.startDraft();
+      } else {
+        setSidebarOpen((open) => {
+          writeFlag("sc.sidebarOpen", open ? "0" : "1");
+          return !open;
+        });
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, []);
+  }, [store]);
+
+  // 事件只订阅当前对话；别的对话还在跑时定期看一眼，侧栏的状态点才会变。
+  const othersRunning = state.allSessions.some(
+    (session) => session.sessionId !== state.activeSessionId && (session.status === "running" || session.status === "awaiting"),
+  );
+  useEffect(() => {
+    if (!othersRunning) return;
+    const timer = window.setInterval(() => void store.refreshSessions().catch(() => undefined), 4_000);
+    return () => window.clearInterval(timer);
+  }, [othersRunning, store]);
 
   // 菜单是独立的 fixed 浮层，不在弹窗组件内，Esc 需要在窗口级别处理。
   useEffect(() => {
@@ -221,7 +241,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
   const hasWorkspace = activeWorkspace !== undefined;
   const hasSession = state.activeSessionId !== null;
   // 回合或任务状态一变，工作区就可能被改过。
-  const git = useGitStatus(
+  const { git, refresh: refreshGit } = useGitStatus(
     state.activeWorkspaceId,
     `${state.view?.status ?? ""}:${state.tasks.map((task) => task.state).join()}`,
   );
@@ -353,7 +373,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
                   <button type="button" onClick={() => openModal("workspace")}>{t("workspace.none")}</button>
                 </div>
               ) : hasSession ? (
-                <Conversation />
+                <Conversation onRestoreDraft={(sessionId, text) => setRestored({ sessionId, text })} />
               ) : (
                 <h2 className={styles.heroTitle}>{t("hero.title")}</h2>
               )}
@@ -362,7 +382,8 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
               <div className={styles.docked}>
                 <Composer
                   workspaceName={activeWorkspace.name}
-                  branch={git?.branch ?? ""}
+                  git={git}
+                  restored={restored}
                   onOpenModels={() => openSettings("models")}
                   onOpenWorkspace={() => openModal("workspace")}
                   onOpenChanges={openChanges}
@@ -382,7 +403,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
             />
           ) : null}
           {panel === "files" && activeWorkspace !== undefined ? (
-            <FileExplorer key={`${activeWorkspace.id}:${explorerTab}`} workspaceId={activeWorkspace.id} initialTab={explorerTab} />
+            <FileExplorer key={`${activeWorkspace.id}:${explorerTab}`} workspaceId={activeWorkspace.id} git={git} onRefreshGit={refreshGit} initialTab={explorerTab} />
           ) : null}
         </div>
 
@@ -551,7 +572,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
 
       {modal === null ? null : (
         <Modal title={t(MODAL_TITLE[modal])} onClose={() => setModal(null)}>
-          <WorkspaceBar />
+          <WorkspaceBar onDone={() => setModal(null)} />
         </Modal>
       )}
     </div>

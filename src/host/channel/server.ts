@@ -30,7 +30,7 @@ import {
   randomState,
   type PendingStore,
 } from "../account/google.js";
-import { gitSummary, listDirectory, readPreview } from "../files/browse.js";
+import { fileDiff, gitSummary, listDirectory, readPreview } from "../files/browse.js";
 import type { SubscriptionHub } from "./events.js";
 import type { RpcRouter } from "./rpc.js";
 
@@ -332,8 +332,8 @@ async function handleAuthRoute(
   issuedStates: Map<string, number>,
 ): Promise<boolean> {
   const url = new URL(req.url ?? "/", `http://${LOOPBACK}`);
-  if (url.pathname.startsWith("/files/") || url.pathname === "/git/status") {
-    // —— 文件栏：三个只读接口，全部要令牌与本机 Host，路径都在工作区根之内 ——
+  if (url.pathname.startsWith("/files/") || url.pathname.startsWith("/git/")) {
+    // —— 文件栏：四个只读接口，全部要令牌与本机 Host，路径都在工作区根之内 ——
     if (url.pathname === "/files/list" && req.method === "GET") {
       const auth = verifyLocalHttpAuth(req, port, deps.token);
       if (!auth.ok) {
@@ -366,6 +366,25 @@ async function handleAuthRoute(
       }
       try {
         sendJson(res, 200, readPreview(root, url.searchParams.get("path") ?? ""));
+      } catch (error) {
+        sendJson(res, 400, { error: messageOf(error) });
+      }
+      return true;
+    }
+
+    if (url.pathname === "/git/diff" && req.method === "GET") {
+      const auth = verifyLocalHttpAuth(req, port, deps.token);
+      if (!auth.ok) {
+        sendJson(res, auth.status, { error: auth.error });
+        return true;
+      }
+      const root = deps.workspaceRoot(url.searchParams.get("workspaceId") ?? "");
+      if (root === "") {
+        sendJson(res, 400, { error: "未选择工作区，请在左侧选择工作区。" });
+        return true;
+      }
+      try {
+        sendJson(res, 200, await fileDiff(root, url.searchParams.get("path") ?? ""));
       } catch (error) {
         sendJson(res, 400, { error: messageOf(error) });
       }

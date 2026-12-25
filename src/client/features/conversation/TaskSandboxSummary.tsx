@@ -7,6 +7,7 @@ import { useState } from "react";
 import type { TaskView } from "../../../shared/domain/task.js";
 import { t } from "../../locale/index.js";
 import { useStore } from "../../render/SessionProvider.js";
+import { DiffView } from "../../render/DiffView.js";
 import styles from "./conversation.module.css";
 
 export const TASK_WORKTREE_STATE_KEY = {
@@ -50,7 +51,7 @@ export function TaskSandboxSummary({
     }
     const diff = await store.diffTaskWorktree(task.taskId);
     if (diff !== null) {
-      setDiffText(diff.patch.trim() !== "" ? `${diff.stat}\n\n${diff.patch}` : t("task.worktreeEmptyDiff"));
+      setDiffText(diff.patch);
       setDiffOpen(true);
     }
   };
@@ -170,7 +171,9 @@ export function TaskSandboxSummary({
           </button>
         </div>
       ) : null}
-      {diffOpen && diffText !== null ? <pre className={styles.toolDetail}>{diffText}</pre> : null}
+      {diffOpen && diffText !== null ? (
+        diffText.trim() === "" ? <p className={styles.taskWorktreeMsg}>{t("task.worktreeEmptyDiff")}</p> : <div className={styles.diffBox}><DiffView patch={diffText} showFiles /></div>
+      ) : null}
     </>
   );
 }

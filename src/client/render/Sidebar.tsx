@@ -79,6 +79,7 @@ export function Sidebar({
         >
           <Icon name="plus" />
           <span className={styles.label}>{t("nav.newChat")}</span>
+          <span className={styles.shortcut}>Ctrl N</span>
         </button>
         <button type="button" className={styles.row} onClick={onSearch}>
           <Icon name="search" />

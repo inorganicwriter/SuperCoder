@@ -10,7 +10,7 @@ import { memo, useEffect, useRef, useState } from "react";
 import { isTerminalTaskState, type TaskView } from "../../../shared/domain/task.js";
 import { t } from "../../locale/index.js";
 import { Markdown } from "../../render/Markdown.js";
-import { useClientState } from "../../render/SessionProvider.js";
+import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { TASK_WORKTREE_STATE_KEY, TaskSandboxSummary } from "./TaskSandboxSummary.js";
 import styles from "./conversation.module.css";
 
@@ -27,6 +27,7 @@ export const TASK_STATE_KEY = {
 
 export const TaskCard = memo(function TaskCard({ task }: { readonly task: TaskView }): JSX.Element {
   const state = useClientState();
+  const store = useStore();
   const outputRef = useRef<HTMLDivElement>(null);
   const running = !isTerminalTaskState(task.state);
   const hasConflict = task.worktree?.state === "conflict";
@@ -94,6 +95,20 @@ export const TaskCard = memo(function TaskCard({ task }: { readonly task: TaskVi
         ) : null}
         {failure !== null ? <p className={styles.taskFailure}>{failure}</p> : null}
         <TaskSandboxSummary task={task} />
+        {/* 结果未知的任务可能已经改过文件，重试要先在任务面板里确认，这里不给捷径。 */}
+        {running || task.state === "failed" || task.state === "aborted" ? (
+          <div className={styles.taskActions}>
+            {running ? (
+              <button type="button" className={styles.buttonSecondary} onClick={() => void store.cancelTask(task.taskId)}>
+                {t("task.stop")}
+              </button>
+            ) : (
+              <button type="button" className={styles.buttonSecondary} onClick={() => void store.retryTask(task.taskId, false)}>
+                {t("action.retry")}
+              </button>
+            )}
+          </div>
+        ) : null}
       </div>
     </details>
   );

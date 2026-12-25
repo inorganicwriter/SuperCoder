@@ -147,6 +147,45 @@ export function readPreview(root: string, rawPath: string): FilePreview {
   };
 }
 
+/** 仓库自己的配置可以指定外部 diff 程序；只是看一眼改动，不该因此执行它们。 */
+const SAFE_DIFF = ["--no-ext-diff", "--no-textconv", "--no-color"] as const;
+
+export interface FileDiff {
+  readonly path: string;
+  /** 统一 diff 格式；未跟踪的文件也拼成同样的格式，全部算新增。 */
+  readonly patch: string;
+  readonly truncated: boolean;
+  readonly binary: boolean;
+}
+
+/** 一个文件相对 HEAD 的差异。 */
+export async function fileDiff(root: string, rawPath: string): Promise<FileDiff> {
+  const path = normalizeRelative(rawPath);
+  if (path === "") throw new Error("未指定有效文件路径");
+  const resolved = resolveInsideRoot(root, path);
+  if (!resolved.ok) throw new Error(resolved.error);
+  if (!isGitRepo(root)) throw new Error("当前工作区不是 Git 仓库");
+  const result = await runProcess("git", ["--literal-pathspecs", "diff", ...SAFE_DIFF, "HEAD", "--", path], {
+    cwd: root,
+    timeoutMs: 20_000,
+  });
+  if (result.code === 0 && result.stdout !== "") {
+    const truncated = result.stdout.length > MAX_PREVIEW_BYTES;
+    return {
+      path,
+      patch: truncated ? result.stdout.slice(0, MAX_PREVIEW_BYTES) : result.stdout,
+      truncated,
+      binary: /^Binary files /m.test(result.stdout) && !/^@@ /m.test(result.stdout),
+    };
+  }
+  // 未跟踪，或仓库还没有提交：整份内容都是新增。
+  const preview = readPreview(root, path);
+  const lines = preview.content === "" ? [] : preview.content.replace(/\r?\n$/, "").split(/\r?\n/);
+  const tracked = await runProcess("git", ["--literal-pathspecs", "ls-files", "--error-unmatch", "--", path], { cwd: root, timeoutMs: 10_000 });
+  const patch = lines.length === 0 || (tracked.code === 0 && result.code === 0) ? "" : `@@ -0,0 +1,${String(lines.length)} @@\n${lines.map((line) => `+${line}`).join("\n")}\n`;
+  return { path, patch, truncated: preview.truncated, binary: preview.binary };
+}
+
 /** git 分支与变更清单。不是仓库时如实说，不假装是空变更。 */
 export async function gitSummary(root: string): Promise<GitSummary> {
   if (!isGitRepo(root)) {
@@ -156,7 +195,8 @@ export async function gitSummary(root: string): Promise<GitSummary> {
     cwd: root,
     timeoutMs: 10_000,
   });
-  const status = await runProcess("git", ["status", "--porcelain"], { cwd: root, timeoutMs: 20_000 });
+  // -z：路径原样输出，中文与空格不会被转义加引号；-uall：未跟踪目录展开到文件，每一行都能点开。
+  const status = await runProcess("git", ["status", "--porcelain", "-z", "-uall"], { cwd: root, timeoutMs: 20_000 });
   if (status.code !== 0) {
     return {
       isRepo: true,
@@ -168,15 +208,17 @@ export async function gitSummary(root: string): Promise<GitSummary> {
     };
   }
   const changes: GitChange[] = [];
-  for (const line of status.stdout.split(/\r?\n/)) {
-    if (line.trim() === "") continue;
-    const code = line.slice(0, 2).trim();
-    const path = line.slice(3).trim();
-    if (path === "") continue;
-    changes.push({ path: path.replace(/\\/g, "/"), status: code === "" ? "?" : code });
+  const records = status.stdout.split("\0");
+  for (let index = 0; index < records.length; index += 1) {
+    const record = records[index]!;
+    if (record === "") continue;
+    const code = record.slice(0, 2).trim();
+    changes.push({ path: record.slice(3), status: code === "" ? "?" : code });
+    // 改名 / 复制后面紧跟一条原路径，不是新的改动。
+    if (/[RC]/.test(code)) index += 1;
   }
   // 还没有提交时没有 HEAD，命令失败就按 0 计：行数只是概览，不影响变更清单。
-  const numstat = await runProcess("git", ["diff", "--numstat", "HEAD"], { cwd: root, timeoutMs: 20_000 });
+  const numstat = await runProcess("git", ["diff", ...SAFE_DIFF, "--numstat", "HEAD"], { cwd: root, timeoutMs: 20_000 });
   let additions = 0;
   let deletions = 0;
   for (const line of numstat.code === 0 ? numstat.stdout.split(/\r?\n/) : []) {
