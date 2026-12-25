@@ -42,10 +42,13 @@
 @media (max-width: 700px) { .grid { grid-template-columns: minmax(0, 1fr); } }
 
 .pageHead { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
+/* 面板自己有行距，不再叠加。 */
+.panel > .pageHead { margin-bottom: 2px; }
 .pageTitle { margin: 0; min-width: 0; color: var(--sc-text); font-size: 16px; font-weight: 600; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pageDesc { margin: 3px 0 0; color: var(--sc-text-dim); font-size: 13px; line-height: 1.6; }
 .pageActions { flex: none; display: flex; gap: 8px; }
-.subHead { display: flex; align-items: center; gap: 8px; margin: -2px 0 18px -6px; }
+.subHead { display: flex; align-items: center; gap: 8px; margin: -2px 0 2px -6px; }
+.subHead + .section { padding-top: 0; border-top: 0; }
 .back { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; min-height: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--sc-text-dim); }
 .back:hover:not(:disabled) { border: 0; background: var(--sc-hover); color: var(--sc-text); }
 
@@ -105,7 +108,8 @@
 .confirm { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; border-radius: 10px; background: var(--sc-danger-soft); color: var(--sc-text); font-size: 13px; line-height: 1.5; }
 .confirmActions { flex: none; display: flex; gap: 8px; }
 
-/* 贴在右栏底部：表单再长，保存与放弃也一直看得见。 */
-.saveBar { position: sticky; bottom: -16px; z-index: 3; display: flex; align-items: center; gap: 8px; margin-top: 16px; padding: 10px 12px; border: 1px solid var(--sc-border); border-radius: 10px; background: var(--sc-bg-raised); box-shadow: var(--sc-shadow-lg); }
+/* 贴在右栏底边、左右铺满（抵消右栏的 28px 内边距）：表单再长也看得见，下面不会漏出正文。 */
+.saveBar { position: sticky; bottom: -28px; z-index: 3; display: flex; align-items: center; gap: 8px; margin: 16px -28px -28px; padding: 12px 28px; border-top: 1px solid var(--sc-border); background: var(--sc-bg-raised); }
 .saveBarText { flex: 1 1 auto; min-width: 0; color: var(--sc-text-dim); font-size: 13px; overflow-wrap: anywhere; }
 .missing { margin-top: 8px; }
+@media (max-width: 700px) { .saveBar { bottom: -20px; margin: 16px -20px -20px; padding: 12px 20px; } }

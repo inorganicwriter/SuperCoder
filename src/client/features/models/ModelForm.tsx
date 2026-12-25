@@ -60,9 +60,11 @@ export function ModelForm({ profile, onBack, onSaved }: {
   const [loading, setLoading] = useState(false);
   const [available, setAvailable] = useState<readonly string[]>([]);
   const [listError, setListError] = useState<string | null>(null);
-  useUnsaved(JSON.stringify(draft) !== JSON.stringify(initial));
 
   const preset = PRESETS.find((item) => item.id === draft.preset);
+  // 只选了供应商、还没填任何内容，离开时不必追问。
+  const blank = profile === null && draft.key === "" && draft.model === "" && draft.label === "" && draft.baseUrl === (preset?.baseUrl ?? "");
+  useUnsaved(!blank && JSON.stringify(draft) !== JSON.stringify(initial));
   const chosen = draft.preset !== "";
   const custom = draft.preset === "custom";
   const validUrl = originOf(draft.baseUrl) !== null;
