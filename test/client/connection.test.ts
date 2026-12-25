@@ -180,7 +180,7 @@ describe("Client Connection and State", () => {
       expect(failed.error).toContain("会话 id 不合法");
 
       // 连接仍然可用：错误之后还能正常取列表。
-      await store.loadSessions("");
+      await store.loadSessions();
       await waitFor(store, (state) => state.error === null || state.sessions.length >= 0);
       expect(store.connection.currentStatus).toBe("open");
     } finally {

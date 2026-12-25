@@ -1,7 +1,4 @@
-/**
- * 弹窗外壳。尺寸与内边距对齐 DeepSeek Harness 的 Modal（外层留白 24px、
- * 头部 22/14/12/24、正文左右 24、标题 16px/24），配色仍用我们自己的纸色与陶土色。
- */
+/* 弹窗外壳。 */
 
 .overlay {
   position: fixed;
@@ -11,8 +8,7 @@
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgb(20 20 19 / 32%);
-  backdrop-filter: blur(2px);
+  background: var(--sc-overlay);
 }
 
 .panel {
@@ -25,7 +21,7 @@
   border-radius: var(--sc-radius-lg);
   overflow: hidden;
   background: var(--sc-bg-raised);
-  box-shadow: 0 24px 64px -12px rgb(20 20 19 / 22%), 0 0 0 1px var(--sc-border);
+  box-shadow: var(--sc-shadow-lg), 0 0 0 1px var(--sc-border);
   outline: none;
   animation: panelIn 140ms ease-out;
 }
@@ -49,15 +45,14 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 22px 14px 12px 24px;
+  padding: 16px 14px 12px 24px;
 }
 
 .title {
   margin: 0;
-  font-family: var(--sc-font-display);
-  font-size: 18px;
-  font-weight: 500;
-  line-height: 26px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
   letter-spacing: -0.005em;
 }
 
@@ -80,7 +75,7 @@
 }
 
 .close:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 

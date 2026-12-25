@@ -34,12 +34,12 @@
   border: 1px solid var(--sc-border);
   border-radius: 12px;
   background: var(--sc-bg-raised);
-  box-shadow: 0 16px 40px rgb(20 20 19 / 14%);
+  box-shadow: var(--sc-shadow-lg);
 }
 
 .filter { width: 100%; min-height: 32px; margin-bottom: 6px; background: var(--sc-bg); }
 .list { max-height: 280px; margin: 0; padding: 0; overflow-y: auto; list-style: none; }
-.group { padding: 8px 10px 4px; color: var(--sc-text-faint); font-size: 11.5px; }
+.group { padding: 8px 10px 4px; color: var(--sc-text-faint); font-size: 12px; }
 
 .option {
   display: flex;

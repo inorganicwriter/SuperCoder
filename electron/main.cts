@@ -166,7 +166,7 @@ function createWindow(handle: HostHandle): void {
     minWidth: 960,
     minHeight: 640,
     // 与 tokens.css 的 --sc-bg 一致：窗口在页面画出来之前先铺这个色，避免闪一下白/黑底。
-    backgroundColor: "#faf9f5",
+    backgroundColor: "#ffffff",
     title: APP_NAME,
     ...windowIcon(),
     show: false,

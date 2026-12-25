@@ -1,18 +1,30 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: var(--sc-space-2);
+  gap: 10px;
   padding: 14px 16px;
-  border: 1px solid var(--sc-warn);
+  border: 1px solid var(--sc-border-strong);
   border-radius: 12px;
-  background: var(--sc-warn-soft);
+  background: var(--sc-bg-raised);
+  box-shadow: var(--sc-shadow);
   flex-basis: 100%;
 }
 
 .cardTitle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   font-weight: 600;
-  color: var(--sc-warn);
-  font-size: var(--sc-fs-sm);
+  color: var(--sc-text);
+  font-size: var(--sc-fs-md);
+}
+
+.cardTitle::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--sc-accent);
 }
 
 .cardBody {
@@ -36,7 +48,7 @@
   margin: 0;
   max-height: 200px;
   overflow: auto;
-  padding: var(--sc-space-2);
+  padding: 10px 12px;
   border-radius: var(--sc-radius-sm);
   background: var(--sc-bg-sunken);
   color: var(--sc-text);
@@ -59,15 +71,13 @@
   flex-wrap: wrap;
 }
 
-.cardActions,
-.optionRow {
+.cardActions {
   display: flex;
   gap: var(--sc-space-2);
   flex-wrap: wrap;
 }
 
-.cardActions button,
-.optionRow button {
+.cardActions button {
   flex: 0 0 auto;
   white-space: nowrap;
 }
@@ -105,4 +115,43 @@
 .input {
   flex: 1;
   min-width: 120px;
+}
+
+.question {
+  color: var(--sc-text);
+  font-size: var(--sc-fs-md);
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+
+/* 选项各占一行，左侧是字母键。 */
+.options { display: flex; flex-direction: column; gap: 2px; margin: 0 -8px; }
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text);
+  font-size: var(--sc-fs-md);
+  line-height: 22px;
+  text-align: left;
+  white-space: normal;
+}
+
+.option:hover:not(:disabled) { background: var(--sc-hover); }
+
+.optionKey {
+  flex: none;
+  width: 22px;
+  border-radius: 6px;
+  background: var(--sc-active);
+  color: var(--sc-text-dim);
+  font-size: var(--sc-fs-xs);
+  text-align: center;
 }

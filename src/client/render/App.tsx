@@ -1,19 +1,20 @@
 /**
- * 主界面骨架：照 Python 版那套设计重画（左栏导航 + 中间对话 + 右侧抽屉），
- * 但组件、状态与类型全部用现在的 TypeScript 栈。
+ * 主界面骨架：左栏会话 + 中间对话 + 右侧面板与抽屉。
  */
 
 import { useEffect, useState } from "react";
 import { useClientState, useStore, readBootstrap } from "./SessionProvider.js";
-import { Logo } from "./Logo.js";
+import { Icon } from "./Icon.js";
+import { Sidebar } from "./Sidebar.js";
 import { applyTheme, writeTheme, type ThemeMode } from "../theme/mode.js";
 import { Conversation } from "../features/conversation/Conversation.js";
-import { FileExplorer } from "../features/explorer/FileExplorer.js";
+import { FileExplorer, type ExplorerTab } from "../features/explorer/FileExplorer.js";
+import { useGitStatus } from "../features/explorer/git-status.js";
+import { OverviewPanel } from "../features/overview/OverviewPanel.js";
 import { Composer } from "../features/composer/Composer.js";
 import { WorkspaceBar } from "../features/workspaces/WorkspaceBar.js";
 import { InboxPanel } from "../features/inbox/InboxPanel.js";
 import type { InboxItem } from "../../shared/session/derive.js";
-import { userModels } from "../../shared/domain/model.js";
 import { TaskPanel } from "../features/tasks/TaskPanel.js";
 import { CapsulePanel } from "../features/capsules/CapsulePanel.js";
 import { getLocale, setLocale, t, type Locale } from "../locale/index.js";
@@ -38,17 +39,31 @@ const MODAL_TITLE: Readonly<Record<ModalTab, Parameters<typeof t>[0]>> = {
   workspace: "nav.workspaces",
 };
 
-const STATUS_KEY = {
-  connecting: "status.connecting",
-  open: "status.open",
-  closed: "status.closed",
-} as const;
+/** 右侧面板同一时间只开一个；窄窗口启动时收起概览。 */
+type RightPanel = "overview" | "files";
 
-const STATUS_CLASS = {
-  connecting: "dotConnecting",
-  open: "dotOpen",
-  closed: "dotClosed",
-} as const;
+function readFlag(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function writeFlag(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // 写入失败只影响下次启动的默认状态。
+  }
+}
+
+function readPanel(): RightPanel | null {
+  const saved = readFlag("sc.rightPanel");
+  if (saved === "files") return saved;
+  // 与 overview.module.css 的断点一致：再窄概览就浮在对话上，启动时不该盖住输入框。
+  return saved !== "none" && window.innerWidth > 1100 ? "overview" : null;
+}
 
 /** 跳转后闪一下描边，指出落在哪张卡片上。 */
 function flash(element: HTMLElement): void {
@@ -66,13 +81,12 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
   const [modal, setModal] = useState<ModalTab | null>(null);
   const [settings, setSettings] = useState<SettingsSection | null>(null);
   const [searchOpen, setSearchOpen] = useState(false);
-  // 同一个对话框承担三种用途：新建（填名字）、重命名（预填当前标题）、删除（只确认）。
+  // 同一个对话框承担两种用途：重命名（预填当前标题）、删除（只确认）。
   const [chatDialog, setChatDialog] = useState<{
-    readonly mode: "create" | "rename" | "delete";
+    readonly mode: "rename" | "delete";
     readonly sessionId: string;
     readonly value: string;
   } | null>(null);
-  const [pickerOpen, setPickerOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   // 会话行菜单：位置在打开时按按钮矩形计算一次；fixed 定位，滚动时不需要重算。
@@ -93,13 +107,9 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
   const [locale, setLocaleState] = useState<Locale>(getLocale());
   const [notice, setNotice] = useState<string | null>(null);
   const [theme, setTheme] = useState<ThemeMode>(initialTheme);
-  const [explorerOpen, setExplorerOpen] = useState<boolean>(() => {
-    try {
-      return window.localStorage.getItem("sc.explorerOpen") === "1";
-    } catch {
-      return false;
-    }
-  });
+  const [panel, setPanel] = useState<RightPanel | null>(readPanel);
+  const [explorerTab, setExplorerTab] = useState<ExplorerTab>("files");
+  const [sidebarOpen, setSidebarOpen] = useState(() => readFlag("sc.sidebarOpen") !== "0");
 
   useEffect(() => {
     applyTheme(document.documentElement, theme);
@@ -166,6 +176,33 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
     }
   };
 
+  const showPanel = (next: RightPanel | null): void => {
+    setPanel(next);
+    writeFlag("sc.rightPanel", next ?? "none");
+  };
+
+  const showSidebar = (open: boolean): void => {
+    setSidebarOpen(open);
+    writeFlag("sc.sidebarOpen", open ? "1" : "0");
+  };
+
+  const openChanges = (): void => {
+    setExplorerTab("git");
+    showPanel("files");
+  };
+
+  const openRowMenu = (session: { readonly sessionId: string; readonly title: string }, anchor: HTMLElement): void => {
+    const rect = anchor.getBoundingClientRect();
+    // 菜单下方空间不足时翻到行的上方。
+    const below = rect.bottom + 4;
+    setRowMenu({
+      sessionId: session.sessionId,
+      title: session.title,
+      top: below + 76 > window.innerHeight ? Math.max(8, rect.top - 80) : below,
+      left: Math.max(8, rect.right - 140),
+    });
+  };
+
   const openDrawer = (tab: DrawerTab): void => {
     setModal(null);
     setDrawer((current) => (current === tab ? null : tab));
@@ -183,185 +220,77 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
 
   const hasWorkspace = activeWorkspace !== undefined;
   const hasSession = state.activeSessionId !== null;
+  // 回合或任务状态一变，工作区就可能被改过。
+  const git = useGitStatus(
+    state.activeWorkspaceId,
+    `${state.view?.status ?? ""}:${state.tasks.map((task) => task.state).join()}`,
+  );
 
   return (
     <div className={styles.shell}>
-      <aside className={styles.sidebar}>
-        <div className={styles.brand}>
-          <span className={styles.brandMark}>
-            <Logo />
-          </span>
-          {t("app.name")}
-        </div>
-
-        <button
-          type="button"
-          className={styles.newChat}
-          disabled={!hasWorkspace || state.busy}
-          onClick={() => setChatDialog({ mode: "create", sessionId: "", value: "" })}
-        >
-          <span className={styles.newChatPlus} aria-hidden="true">+</span>
-          {t("nav.newChat")}
-        </button>
-
-        <button type="button" className={styles.ghostAction} onClick={() => setSearchOpen(true)}>
-          {t("search.title")}
-          <span className={styles.count}>Ctrl K</span>
-        </button>
-
-        <nav className={styles.nav}>
-          <button type="button" className={styles.navItem} onClick={() => openModal("workspace")}>
-            <span>{t("nav.workspaces")}</span>
-            <span className={styles.count}>{activeWorkspace?.name ?? t("nav.none")}</span>
-          </button>
-          <button type="button" className={styles.navItem} onClick={() => openDrawer("capsules")}>
-            <span>{t("nav.sharedContext")}</span>
-            <span className={styles.count}>{state.capsules.length}</span>
-          </button>
-          <button type="button" className={styles.navItem} onClick={() => openSettings("agents")}>
-            <span>{t("nav.agents")}</span>
-            <span className={styles.count}>{state.agents.filter((agent) => agent.installed && agent.level !== 4).length}</span>
-          </button>
-          <button type="button" className={styles.navItem} onClick={() => openSettings("models")}>
-            <span>{t("nav.modelList")}</span>
-            {/* 与模型面板同一份集合：老配置里残存的离线档案不算数。 */}
-            <span className={styles.count}>{userModels(state.models).length}</span>
-          </button>
-          <button type="button" className={styles.navItem} onClick={() => openSettings("mcp")}>
-            <span>{t("nav.mcpService")}</span>
-            <span className={styles.count}>{state.servers.length}</span>
-          </button>
-        </nav>
-
-        <div className={styles.historyHead}>
-          <span>{t("nav.history")}</span>
-          <button
-            type="button"
-            className={styles.historyClear}
-            disabled={!hasSession}
-            onClick={() => setDrawer("tasks")}
-          >
-            {t("nav.tasks")}
-          </button>
-        </div>
-
-        <div className={styles.chatList}>
-          {state.sessions.length === 0 ? (
-            <div className={styles.emptyHint}>{t("nav.noChat")}</div>
-          ) : (
-            state.sessions.map((session) => (
-              <div key={session.sessionId} className={styles.chatRowWrap}>
-                <button
-                  type="button"
-                  className={
-                    session.sessionId === state.activeSessionId
-                      ? `${styles.chatRow} ${styles.chatRowActive}`
-                      : styles.chatRow
-                  }
-                  onClick={() => void store.selectSession(session.sessionId)}
-                >
-                  <span className={styles.chatTitle}>{session.title}</span>
-                </button>
-                <button
-                  type="button"
-                  className={styles.chatMore}
-                  title={t("chat.more")}
-                  aria-label={t("chat.more")}
-                  aria-haspopup="menu"
-                  aria-expanded={rowMenu?.sessionId === session.sessionId}
-                  onClick={(event) => {
-                    const rect = event.currentTarget.getBoundingClientRect();
-                    // 菜单下方空间不足时翻到行的上方。
-                    const below = rect.bottom + 4;
-                    setRowMenu({
-                      sessionId: session.sessionId,
-                      title: session.title,
-                      top: below + 76 > window.innerHeight ? Math.max(8, rect.top - 80) : below,
-                      left: Math.max(8, rect.right - 140),
-                    });
-                  }}
-                >
-                  ⋯
-                </button>
-              </div>
-            ))
-          )}
-        </div>
-
-
-        <button
-          type="button"
-          className={styles.sidebarFoot}
-          onClick={() => openSettings("account")}
-          aria-label={t("nav.account")}
-        >
-          <span className={styles.avatar}>U</span>
-          <span>{t("nav.account")}</span>
-        </button>
-
-      </aside>
+      {sidebarOpen ? (
+        <Sidebar
+          menuSessionId={rowMenu?.sessionId ?? null}
+          onMenu={openRowMenu}
+          onSearch={() => setSearchOpen(true)}
+          onWorkspaces={() => openModal("workspace")}
+          onSettings={() => openSettings("account")}
+          onCollapse={() => showSidebar(false)}
+        />
+      ) : null}
 
       <main className={styles.main}>
         <header className={styles.header}>
           <div className={styles.headerLeft}>
-            <button type="button" className={styles.workspaceChip} onClick={() => openModal("workspace")}>
-              {hasWorkspace ? activeWorkspace.name : t("workspace.none")}
-            </button>
-            <div className={styles.pickerWrap}>
+            {sidebarOpen ? null : (
+              <>
+                <button type="button" className={styles.iconButton} aria-label={t("nav.expand")} title={t("nav.expand")} onClick={() => showSidebar(true)}>
+                  <Icon name="sidebar" size={18} />
+                </button>
+                <button type="button" className={styles.iconButton} aria-label={t("nav.newChat")} title={t("nav.newChat")} disabled={!hasWorkspace} onClick={() => void store.startDraft()}>
+                  <Icon name="plus" size={18} />
+                </button>
+              </>
+            )}
+            <h1 className={styles.title}>{activeSession?.title ?? t("nav.newChat")}</h1>
+            {activeSession === undefined ? null : (
               <button
                 type="button"
-                className={styles.chatPicker}
-                disabled={state.sessions.length === 0}
-                aria-expanded={pickerOpen}
-                aria-label={t("chat.picker")}
-                onClick={() => setPickerOpen((open) => !open)}
+                className={styles.iconButton}
+                aria-label={t("chat.more")}
+                title={t("chat.more")}
+                aria-haspopup="menu"
+                onClick={(event) => openRowMenu(activeSession, event.currentTarget)}
               >
-                {activeSession?.title ?? t("nav.noChat")}
-                <span className={styles.pickerCaret}>▾</span>
+                <Icon name="more" />
               </button>
-              {pickerOpen ? (
-                <>
-                  <div className={styles.pickerBackdrop} onClick={() => setPickerOpen(false)} />
-                  <ul className={styles.pickerMenu} aria-label={t("chat.picker")}>
-                    {state.sessions.map((session) => (
-                      <li key={session.sessionId}>
-                        <button
-                          type="button"
-                          className={
-                            session.sessionId === state.activeSessionId
-                              ? `${styles.pickerItem} ${styles.pickerItemActive}`
-                              : styles.pickerItem
-                          }
-                          onClick={() => {
-                            setPickerOpen(false);
-                            void store.selectSession(session.sessionId);
-                          }}
-                        >
-                          {session.title}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
-            </div>
+            )}
           </div>
           <div className={styles.headerRight}>
+            {/* 连接正常时不占位置，断开或重连才说明。 */}
+            {state.status === "open" ? null : (
+              <span className={styles.connection} role="status" title={state.statusDetail ?? undefined}>
+                <span className={`${styles.dot} ${state.status === "connecting" ? styles.dotConnecting : styles.dotClosed}`} />
+                {state.status === "connecting" ? t("status.connecting") : t("status.closed")}
+              </span>
+            )}
             <div className={styles.notifWrap}>
               <button
                 type="button"
                 className={styles.iconButton}
                 aria-expanded={notifOpen}
+                aria-label={t("nav.pending")}
+                title={t("nav.pending")}
                 onClick={() => setNotifOpen((open) => !open)}
               >
-                {t("nav.pending")}
+                <Icon name="bell" size={18} />
                 {notices.length === 0 ? null : (
                   <span className={styles.notifBadge}>{notices.length}</span>
                 )}
               </button>
               {notifOpen ? (
                 <>
-                  <div className={styles.pickerBackdrop} onClick={() => setNotifOpen(false)} />
+                  <div className={styles.popoverBackdrop} onClick={() => setNotifOpen(false)} />
                   <div className={styles.notifPopover} role="dialog" aria-label={t("nav.pending")}>
                     <InboxPanel items={notices} onPick={pickNotice} onDismiss={dismissNotice} />
                   </div>
@@ -371,21 +300,26 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
             <button
               type="button"
               className={styles.iconButton}
-              aria-pressed={explorerOpen}
+              aria-pressed={panel === "overview"}
+              aria-label={t("overview.title")}
+              title={t("overview.title")}
+              onClick={() => showPanel(panel === "overview" ? null : "overview")}
+            >
+              <Icon name="list" size={18} />
+            </button>
+            <button
+              type="button"
+              className={styles.iconButton}
+              aria-pressed={panel === "files"}
+              aria-label={t("explorer.title")}
+              title={t("explorer.title")}
               onClick={() => {
-                const next = !explorerOpen;
-                setExplorerOpen(next);
-                try {
-                  window.localStorage.setItem("sc.explorerOpen", next ? "1" : "0");
-                } catch {
-                  // 写入失败只影响下次启动的默认状态。
-                }
+                setExplorerTab("files");
+                showPanel(panel === "files" ? null : "files");
               }}
             >
-              {t("explorer.title")}
+              <Icon name="panel" size={18} />
             </button>
-            <span className={`${styles.dot} ${styles[STATUS_CLASS[state.status]]}`} title={state.statusDetail ?? ""} />
-            <span className={styles.count}>{t(STATUS_KEY[state.status])}</span>
           </div>
         </header>
 
@@ -411,32 +345,44 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
         ) : null}
 
         <div className={styles.bodyRow}>
-          <div className={styles.column}>
+          {/* 空白页与对话共用同一个输入框：发出第一条消息时它不会重建，失败时文字还在。 */}
+          <div className={hasSession || !hasWorkspace ? styles.column : `${styles.column} ${styles.columnDraft}`}>
             <div className={styles.scroll}>
               {!hasWorkspace ? (
-                <div className={styles.noneHint}>{t("workspace.none")}</div>
-              ) : !hasSession ? (
-                <div className={styles.hero}>
-                  <h1 className={styles.heroTitle}>{t("hero.title")}</h1>
-                  <p className={styles.heroHint}>{t("hero.hint")}</p>
-                  <div className={styles.heroComposer}>
-                    <Composer onOpenModels={() => openSettings("models")} onOpenWorkspace={() => openModal("workspace")} />
-                  </div>
+                <div className={styles.noneHint}>
+                  <button type="button" onClick={() => openModal("workspace")}>{t("workspace.none")}</button>
                 </div>
-              ) : (
+              ) : hasSession ? (
                 <Conversation />
+              ) : (
+                <h2 className={styles.heroTitle}>{t("hero.title")}</h2>
               )}
             </div>
-
-            {hasWorkspace && hasSession ? (
+            {hasWorkspace ? (
               <div className={styles.docked}>
-                <Composer onOpenModels={() => openSettings("models")} onOpenWorkspace={() => openModal("workspace")} />
+                <Composer
+                  workspaceName={activeWorkspace.name}
+                  branch={git?.branch ?? ""}
+                  onOpenModels={() => openSettings("models")}
+                  onOpenWorkspace={() => openModal("workspace")}
+                  onOpenChanges={openChanges}
+                />
               </div>
             ) : null}
           </div>
 
-          {explorerOpen && activeWorkspace !== undefined ? (
-            <FileExplorer workspaceId={activeWorkspace.id} />
+          {panel === "overview" ? (
+            <OverviewPanel
+              git={git}
+              onWorkspaces={() => openModal("workspace")}
+              onChanges={openChanges}
+              onCapsules={() => openDrawer("capsules")}
+              onTasks={() => openDrawer("tasks")}
+              onSettings={openSettings}
+            />
+          ) : null}
+          {panel === "files" && activeWorkspace !== undefined ? (
+            <FileExplorer key={`${activeWorkspace.id}:${explorerTab}`} workspaceId={activeWorkspace.id} initialTab={explorerTab} />
           ) : null}
         </div>
 
@@ -536,7 +482,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
 
       {chatDialog === null || chatDialog.mode === "delete" ? null : (
         <Modal
-          title={chatDialog.mode === "create" ? t("chat.dialogCreate") : t("chat.dialogRename")}
+          title={t("chat.dialogRename")}
           onClose={() => setChatDialog(null)}
         >
           <form
@@ -545,12 +491,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
               event.preventDefault();
               const value = chatDialog.value.trim();
               void (async () => {
-                if (chatDialog.mode === "create") {
-                  await store.createSession();
-                  if (value !== "") await store.renameSession(value);
-                } else {
-                  await store.renameSession(value, chatDialog.sessionId);
-                }
+                await store.renameSession(value, chatDialog.sessionId);
                 setChatDialog(null);
               })();
             }}
@@ -573,7 +514,7 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
                 {t("action.cancel")}
               </button>
               <button type="submit" className={styles.primaryAction}>
-                {chatDialog.mode === "create" ? t("action.create") : t("action.save")}
+                {t("action.save")}
               </button>
             </div>
           </form>
@@ -585,7 +526,8 @@ export function App({ initialTheme = "light" }: { readonly initialTheme?: ThemeM
           <SearchBox
             onPick={(sessionId) => {
               setSearchOpen(false);
-              void store.selectSession(sessionId);
+              const target = state.allSessions.find((session) => session.sessionId === sessionId);
+              if (target !== undefined) void store.openSession(target.workspace, sessionId);
             }}
           />
         </Modal>

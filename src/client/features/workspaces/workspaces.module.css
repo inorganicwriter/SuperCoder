@@ -37,7 +37,7 @@
 }
 
 .item:hover:not(:disabled) {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 
@@ -87,7 +87,7 @@
 
 .pick:hover:not(:disabled) {
   border-color: var(--sc-border-strong);
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
 }
 
 .pick:disabled {
@@ -140,7 +140,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--sc-text-faint);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .remove {
@@ -167,12 +167,12 @@
 }
 
 .remove:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-danger);
 }
 
 .empty {
   margin: 0;
   color: var(--sc-text-faint);
-  font-size: 12.5px;
+  font-size: 13px;
 }

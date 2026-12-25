@@ -1,0 +1,241 @@
+/* 左栏：比画布深半档的中性灰，行高 32px，悬停与选中只换底色。 */
+
+.sidebar {
+  display: flex;
+  flex: 0 0 264px;
+  flex-direction: column;
+  width: 264px;
+  min-height: 0;
+  background: var(--sc-bg-side);
+  border-right: 1px solid var(--sc-border);
+  user-select: none;
+}
+
+.top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 8px 0 16px;
+}
+
+.brandMark { display: inline-flex; }
+
+/* 标识是深灰渐变，深色底上反相才看得见。 */
+:global(html.dark) .brandMark { filter: invert(1); }
+
+.brand {
+  flex: 1 1 auto;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.iconButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text-dim);
+}
+
+.iconButton:hover { background: var(--sc-hover); color: var(--sc-text); }
+
+.nav {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 4px 8px 8px;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.row svg { color: var(--sc-text-dim); }
+.row:hover:not(:disabled) { background: var(--sc-hover); }
+.rowActive:not(:disabled),
+.rowActive:hover:not(:disabled) { background: var(--sc-active); }
+
+.label {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shortcut { color: var(--sc-text-faint); font-size: 12px; }
+
+.groups {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px 12px;
+  overflow-y: auto;
+}
+
+.group { margin-top: 14px; }
+
+.groupHead {
+  display: flex;
+  align-items: center;
+  min-height: 30px;
+}
+
+.groupName {
+  display: inline-flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text-faint);
+  font-size: 13px;
+  text-align: left;
+}
+
+.groupName:hover { background: transparent; color: var(--sc-text); }
+
+.groupText {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.caret { display: inline-flex; flex: none; }
+.caretClosed { transform: rotate(-90deg); }
+
+.groupAdd,
+.more {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  margin-right: 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--sc-text-dim);
+  opacity: 0;
+}
+
+.groupAdd:hover,
+.more:hover { background: var(--sc-active); color: var(--sc-text); }
+
+.groupHead:hover .groupAdd,
+.groupAdd:focus-visible,
+.item:hover .more,
+.itemActive .more,
+.more[aria-expanded="true"],
+.more:focus-visible { opacity: 1; }
+
+.item {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+}
+
+.item + .item { margin-top: 1px; }
+.item:hover { background: var(--sc-hover); }
+.itemActive,
+.itemActive:hover { background: var(--sc-active); }
+
+.itemButton {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.itemButton:hover { background: transparent; }
+
+.dotRunning,
+.dotAwaiting {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+}
+
+.dotRunning { background: var(--sc-text-faint); animation: pulse 1.2s ease-in-out infinite; }
+.dotAwaiting { background: var(--sc-accent); }
+
+@keyframes pulse {
+  50% { opacity: 0.3; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dotRunning { animation: none; }
+}
+
+.empty {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--sc-text-faint);
+  font-size: 13px;
+}
+
+.foot {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 0;
+  border-top: 1px solid var(--sc-border);
+  border-radius: 0;
+  background: transparent;
+  color: var(--sc-text);
+  font-size: 14px;
+  text-align: left;
+}
+
+.foot:hover { border-color: var(--sc-border); background: var(--sc-hover); }
+
+.avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  background: var(--sc-active);
+  font-size: 11px;
+  font-weight: 600;
+}

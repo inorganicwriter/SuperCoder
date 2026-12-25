@@ -41,7 +41,7 @@ class DeletingTransport implements ClientTransport {
         this.sessions.map((sessionId) => ({
           sessionId,
           title: sessionId === SESSION_A ? "A" : "B",
-          workspaceId: "ws1",
+          workspace: "ws1",
           lastSeq: 0,
           status: "idle",
           counts: { user: 0, assistant: 0, tool: 0 },

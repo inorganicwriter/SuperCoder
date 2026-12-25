@@ -62,11 +62,11 @@ export function ApprovalCard({ callId, toolName, detail }: ApprovalCardProps): J
         </div>
         {remember === "none" ? null : <span className={styles.scopeHint}>{rememberHint(toolName)}</span>}
         <div className={styles.cardActions}>
-          <button type="button" className={styles.primaryButton} disabled={sent} onClick={() => respond("allow")}>
-            {t("action.allow")}
-          </button>
           <button type="button" disabled={sent} onClick={() => respond("deny")}>
             {t("action.deny")}
+          </button>
+          <button type="button" className={styles.primaryButton} disabled={sent} onClick={() => respond("allow")}>
+            {t("action.allow")}
           </button>
         </div>
       </div>

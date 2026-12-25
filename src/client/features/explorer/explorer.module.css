@@ -59,21 +59,21 @@
   background: transparent;
   color: var(--sc-text-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .tabOn {
   background: var(--sc-bg-raised);
   color: var(--sc-text);
-  box-shadow: 0 1px 2px rgb(20 20 19 / 10%);
+  box-shadow: var(--sc-shadow-sm);
 }
 
 .count {
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--sc-accent);
-  color: #fff;
+  background: var(--sc-active);
+  color: var(--sc-text-dim);
   font-size: 11px;
   line-height: 16px;
 }
@@ -97,7 +97,7 @@
 }
 
 .refresh:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 
@@ -105,7 +105,7 @@
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
-  padding: 6px 0;
+  padding: 6px;
 }
 
 .row {
@@ -114,20 +114,20 @@
   gap: 6px;
   width: 100%;
   min-height: 0;
-  padding: 4px 10px;
+  padding: 3px 8px;
   border: 0;
-  border-radius: 0;
+  border-radius: 6px;
   background: transparent;
   color: var(--sc-text-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   line-height: 1.6;
   text-align: left;
   cursor: pointer;
 }
 
 .row:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 
@@ -146,9 +146,13 @@
 
 .caret {
   flex: none;
-  width: 10px;
+  display: inline-flex;
+  width: 12px;
   color: var(--sc-text-faint);
-  font-size: 10px;
+}
+
+.caretClosed {
+  transform: rotate(-90deg);
 }
 
 .name {
@@ -223,7 +227,7 @@
   white-space: nowrap;
   color: var(--sc-text);
   font-family: var(--sc-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 .previewSize {
@@ -240,7 +244,7 @@
   overflow: auto;
   color: var(--sc-text);
   font-family: var(--sc-font-mono);
-  font-size: 11.5px;
+  font-size: 12px;
   line-height: 1.65;
   tab-size: 2;
   white-space: pre;

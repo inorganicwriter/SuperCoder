@@ -1,5 +1,5 @@
 /* 消息里的 Markdown：排版参照 Claude 网页端，正文无衬线、段落间距紧凑、
-   标题只加重少量字重、代码块与表格用 1px 边框。 */
+   标题只加重少量字重，代码块用浅底，表格只留横线。 */
 
 .md {
   line-height: 1.68;
@@ -31,7 +31,7 @@
 .md :global(blockquote) {
   margin: 0 0 0.85em;
   padding: 0.15em 0 0.15em 0.95em;
-  border-left: 3px solid var(--sc-border-strong);
+  border-left: 2px solid var(--sc-border-strong);
   color: var(--sc-text-dim);
 }
 
@@ -47,13 +47,12 @@
   margin: 0 0 0.9em;
   padding: 12px 14px;
   overflow-x: auto;
-  border: 1px solid var(--sc-border);
   border-radius: 10px;
   background: var(--sc-bg-sunken);
   white-space: pre;
   word-break: normal;
 }
-.md :global(pre code) { padding: 0; background: transparent; font-size: 12.5px; line-height: 1.6; }
+.md :global(pre code) { padding: 0; background: transparent; font-size: 13px; line-height: 1.6; }
 
 .md :global(table) {
   margin: 0 0 0.9em;
@@ -62,8 +61,8 @@
   display: block;
   overflow-x: auto;
 }
-.md :global(th), .md :global(td) { padding: 5px 10px; border: 1px solid var(--sc-border); text-align: left; }
-.md :global(th) { background: var(--sc-bg-sunken); font-weight: 600; }
+.md :global(th), .md :global(td) { padding: 7px 24px 7px 0; border-bottom: 1px solid var(--sc-border); text-align: left; }
+.md :global(th) { border-bottom-color: var(--sc-border-strong); color: var(--sc-text-dim); font-weight: 500; }
 
 .md :global(a) { color: var(--sc-accent-strong); text-decoration: underline; text-underline-offset: 2px; }
 .md :global(hr) { margin: 1.2em 0; border: 0; border-top: 1px solid var(--sc-border); }

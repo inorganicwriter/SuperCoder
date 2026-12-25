@@ -4,19 +4,26 @@
  * 键盘：Enter 发送，Shift+Enter 换行（与常见聊天一致）。
  */
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { userModels } from "../../../shared/domain/model.js";
 import { t } from "../../locale/index.js";
+import { Icon } from "../../render/Icon.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import { ModelSelector } from "./ModelSelector.js";
 import styles from "./composer.module.css";
 
 export function Composer({
+  workspaceName,
+  branch,
   onOpenModels,
   onOpenWorkspace,
+  onOpenChanges,
 }: {
+  readonly workspaceName: string;
+  readonly branch: string;
   readonly onOpenModels: () => void;
   readonly onOpenWorkspace: () => void;
+  readonly onOpenChanges: () => void;
 }): JSX.Element {
   const state = useClientState();
   const store = useStore();
@@ -36,6 +43,13 @@ export function Composer({
   const agentBlocked = state.status === "open" && usingExternalAgent && !agentReady;
   const blocked = agentBlocked || noModel || noKey;
 
+  // 开始新对话就能直接打字。
+  const input = useRef<HTMLTextAreaElement>(null);
+  const drafting = state.activeSessionId === null;
+  useEffect(() => {
+    if (drafting && !disabled) input.current?.focus();
+  }, [drafting, disabled]);
+
   const send = (): void => {
     const value = text.trim();
     // 正在处理时也能发：store 会先打断当前这一轮再发出去（追问）。
@@ -47,23 +61,19 @@ export function Composer({
     });
   };
 
+  const hint = agentBlocked
+    ? t("composer.agentUnavailable")
+    : noModel
+      ? t("composer.noModel")
+      : noKey
+        ? t("composer.noKey")
+        : state.busy
+          ? t("composer.busy")
+          : "";
+
   return (
-    <div className={styles.composer}>
-      <textarea
-        className={styles.input}
-        value={text}
-        rows={3}
-        placeholder={t("composer.placeholder")}
-        disabled={disabled}
-        onChange={(event) => setText(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === "Enter" && !event.shiftKey) {
-            event.preventDefault();
-            send();
-          }
-        }}
-      />
-      <div className={styles.row}>
+    <div>
+      <div className={styles.composer}>
         <div className={styles.plusWrap}>
           <button
             type="button"
@@ -72,7 +82,7 @@ export function Composer({
             aria-label={t("composer.plus")}
             onClick={() => setPlusOpen((open) => !open)}
           >
-            ＋
+            <Icon name="plus" size={18} />
           </button>
           {plusOpen ? (
             <>
@@ -104,32 +114,52 @@ export function Composer({
             </>
           ) : null}
         </div>
-        <ModelSelector onOpenModels={onOpenModels} />
-        <span className={styles.hint}>
-          {agentBlocked
-            ? t("composer.agentUnavailable")
-            : noModel
-              ? t("composer.noModel")
-              : noKey
-                ? t("composer.noKey")
-                : state.busy
-                  ? t("composer.busy")
-                  : ""}
-        </span>
+        <textarea
+          ref={input}
+          className={styles.input}
+          value={text}
+          rows={1}
+          placeholder={t("composer.placeholder")}
+          disabled={disabled}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            // 输入法组字时的 Enter 是选词，不是发送。
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              send();
+            }
+          }}
+        />
         {state.busy && text.trim() === "" ? (
-          <button type="button" className={styles.stopButton} onClick={() => void store.interrupt()}>
-            {t("action.stop")}
+          <button type="button" className={styles.stopButton} aria-label={t("action.stop")} title={t("action.stop")} onClick={() => void store.interrupt()}>
+            <Icon name="stop" />
           </button>
         ) : (
           <button
             type="button"
             className={styles.sendButton}
+            aria-label={t("action.send")}
+            title={t("action.send")}
             onClick={send}
             disabled={disabled || blocked || text.trim() === ""}
           >
-            {t("action.send")}
+            <Icon name="send" size={18} />
           </button>
         )}
+      </div>
+      <div className={styles.status}>
+        <button type="button" className={styles.chip} title={t("nav.workspaces")} onClick={onOpenWorkspace}>
+          <Icon name="folder" size={14} />
+          <span>{workspaceName}</span>
+        </button>
+        {branch === "" ? null : (
+          <button type="button" className={styles.chip} title={t("explorer.branch")} onClick={onOpenChanges}>
+            <Icon name="branch" size={14} />
+            <span>{branch}</span>
+          </button>
+        )}
+        <span className={styles.hint} role="status">{hint}</span>
+        <ModelSelector onOpenModels={onOpenModels} />
       </div>
     </div>
   );

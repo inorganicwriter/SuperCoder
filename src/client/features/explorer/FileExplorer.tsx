@@ -7,7 +7,8 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { t } from "../../locale/index.js";
-import { readBootstrap } from "../../render/SessionProvider.js";
+import { Icon } from "../../render/Icon.js";
+import { api, loadGitStatus, type GitSummary } from "./git-status.js";
 import styles from "./explorer.module.css";
 
 interface FileEntry {
@@ -25,28 +26,7 @@ interface Preview {
   readonly binary: boolean;
 }
 
-interface GitChange {
-  readonly path: string;
-  readonly status: string;
-}
-
-interface GitSummary {
-  readonly isRepo: boolean;
-  readonly branch: string;
-  readonly changes: GitChange[];
-  readonly error: string | null;
-}
-
-type Tab = "files" | "git";
-
-function api(path: string): { readonly url: string; readonly headers: Record<string, string> } | null {
-  const bootstrap = readBootstrap();
-  if (bootstrap === null) return null;
-  return {
-    url: `http://127.0.0.1:${String(bootstrap.port)}${path}`,
-    headers: { authorization: `Bearer ${bootstrap.token}` },
-  };
-}
+export type ExplorerTab = "files" | "git";
 
 /** 一次目录请求。失败时返回错误说明，不抛。 */
 async function loadDirectory(
@@ -93,7 +73,13 @@ function readWidth(): number {
   return 320;
 }
 
-export function FileExplorer({ workspaceId }: { readonly workspaceId: string }): JSX.Element {
+export function FileExplorer({
+  workspaceId,
+  initialTab = "files",
+}: {
+  readonly workspaceId: string;
+  readonly initialTab?: ExplorerTab;
+}): JSX.Element {
   const [width, setWidth] = useState<number>(readWidth);
   const [split, setSplit] = useState<number>(readSplit);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -130,7 +116,7 @@ export function FileExplorer({ workspaceId }: { readonly workspaceId: string }):
     document.addEventListener("pointerup", onUp);
     document.addEventListener("pointercancel", onUp);
   };
-  const [tab, setTab] = useState<Tab>("files");
+  const [tab, setTab] = useState<ExplorerTab>(initialTab);
 
   // 左边缘拖动调宽：按下时记住起点，移动时按位移算新宽度，松开时写回 localStorage。
   const startResize = (event: React.PointerEvent<HTMLDivElement>): void => {
@@ -177,14 +163,8 @@ export function FileExplorer({ workspaceId }: { readonly workspaceId: string }):
     setError(root.error);
     setExpanded({});
     setOpenDirs({});
-    const gitReq = api(`/git/status?workspaceId=${encodeURIComponent(workspaceId)}`);
-    if (gitReq === null) return;
-    try {
-      const response = await fetch(gitReq.url, { headers: gitReq.headers });
-      if (response.ok) setGit((await response.json()) as GitSummary);
-    } catch {
-      // git 状态读不到不影响看文件，这里静默。
-    }
+    const status = await loadGitStatus(workspaceId);
+    if (status !== null) setGit(status);
   }, [workspaceId]);
 
   useEffect(() => {
@@ -239,7 +219,9 @@ export function FileExplorer({ workspaceId }: { readonly workspaceId: string }):
               aria-expanded={openDirs[entry.path] === true}
               onClick={() => void toggleDir(entry)}
             >
-              <span className={styles.caret}>{openDirs[entry.path] === true ? "▾" : "▸"}</span>
+              <span className={openDirs[entry.path] === true ? styles.caret : `${styles.caret} ${styles.caretClosed}`}>
+                <Icon name="chevron" size={12} />
+              </span>
               <span className={styles.name}>{entry.name}</span>
             </button>
             {openDirs[entry.path] === true
@@ -304,7 +286,7 @@ export function FileExplorer({ workspaceId }: { readonly workspaceId: string }):
           aria-label={t("explorer.refresh")}
           onClick={() => void refresh()}
         >
-          ↻
+          <Icon name="refresh" size={14} />
         </button>
       </div>
 

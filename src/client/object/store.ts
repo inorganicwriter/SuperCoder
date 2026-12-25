@@ -54,7 +54,10 @@ export interface ClientState {
   readonly statusDetail: string | null;
   readonly workspaces: readonly Workspace[];
   readonly activeWorkspaceId: string;
+  /** 当前工作区的会话。 */
   readonly sessions: readonly SessionSummary[];
+  /** 全部工作区的会话，侧栏按工作区分组用。 */
+  readonly allSessions: readonly SessionSummary[];
   readonly activeSessionId: string | null;
   readonly view: DerivedView | null;
   readonly tasks: readonly TaskView[];
@@ -74,6 +77,7 @@ const EMPTY: ClientState = {
   workspaces: [],
   activeWorkspaceId: "",
   sessions: [],
+  allSessions: [],
   activeSessionId: null,
   view: null,
   tasks: [],
@@ -87,6 +91,12 @@ const EMPTY: ClientState = {
   busy: false,
 };
 
+/** 新对话用第一条消息的首行作标题，之后可以改名。 */
+function draftTitle(text: string): string {
+  const line = text.trim().split("\n", 1)[0] ?? "";
+  return line.length > 40 ? `${line.slice(0, 40)}…` : line;
+}
+
 export type RewindPreview = MethodResult<"message.rewind.preview">;
 
 export class ClientStore {
@@ -96,6 +106,8 @@ export class ClientStore {
   /** 已经进过视图的最大 seq：重连补发与重复推送都靠它挡住。 */
   private appliedSeq = 0;
   private pendingTurn: string | null = null;
+  /** 用户点了"新对话"还没发第一条消息：这时不要自动打开已有会话。 */
+  private drafting = false;
   /** 增量投影器：每批只 apply 新事件，不再从头重算。 */
   private derivation: SessionDerivation | null = null;
   readonly connection: ClientTransport;
@@ -182,36 +194,72 @@ export class ClientStore {
         this.connection.rpc("superagent.get", {}).catch(() => DEFAULT_SUPERAGENT_CONFIG),
       ]);
       this.patch({ agents, customAgents, models, servers, superagent });
-      if (activeId !== "") await this.loadSessions(activeId);
+      if (activeId !== "") await this.loadSessions();
     } catch (error) {
       this.fail(error);
     }
   }
 
-  async loadSessions(workspaceId: string): Promise<void> {
+  /** 只刷新会话列表，不改变当前打开的会话。 */
+  async refreshSessions(): Promise<void> {
+    const all = await this.connection.rpc("session.list", { workspaceId: "" });
+    // 等待期间可能已切换工作区，按返回时的当前工作区筛。
+    this.patch({ allSessions: all, sessions: all.filter((session) => session.workspace === this.state.activeWorkspaceId) });
+  }
+
+  async loadSessions(preferredSessionId?: string): Promise<void> {
+    const workspaceId = this.state.activeWorkspaceId;
     try {
-      const sessions = await this.connection.rpc("session.list", { workspaceId });
-      this.patch({ sessions });
-      // 与 Python 版一致：切到工作区后自动打开第一个会话，
-      // 否则用户看到的是空态，还得先点一下侧栏才能开始说话。
-      if (this.state.activeSessionId === null && sessions.length > 0) {
-        const first = sessions[0];
-        if (first !== undefined) await this.selectSession(first.sessionId);
-      }
+      await this.refreshSessions();
+      // 等待期间用户又点了别的工作区：由后一次切换决定打开什么。
+      if (workspaceId !== this.state.activeWorkspaceId) return;
+      // 切到工作区后自动打开第一个会话，否则用户看到的是空态，还得先点一下侧栏才能开始说话。
+      if (this.state.activeSessionId !== null || this.drafting) return;
+      const target = preferredSessionId ?? this.state.sessions[0]?.sessionId;
+      if (target !== undefined) await this.selectSession(target);
     } catch (error) {
       this.fail(error);
     }
   }
 
   async selectWorkspace(id: string): Promise<void> {
-    this.patch({ activeWorkspaceId: id, activeSessionId: null, view: null, tasks: [], capsules: [] });
-    this.connection.unsubscribe();
+    this.drafting = false;
+    await this.enterWorkspace(id);
+  }
+
+  /** 打开任意工作区里的会话；不在当前工作区时先切过去。 */
+  async openSession(workspaceId: string, sessionId: string): Promise<void> {
+    this.drafting = false;
+    if (workspaceId === this.state.activeWorkspaceId) await this.selectSession(sessionId);
+    else await this.enterWorkspace(workspaceId, sessionId);
+  }
+
+  /** 开始新对话：回到空白页，发出第一条消息时才真正建会话，不留下空会话。 */
+  async startDraft(workspaceId = this.state.activeWorkspaceId): Promise<void> {
+    this.drafting = true;
+    this.clearError();
+    if (workspaceId === this.state.activeWorkspaceId) this.closeSession();
+    else await this.enterWorkspace(workspaceId);
+  }
+
+  private async enterWorkspace(id: string, sessionId?: string): Promise<void> {
+    this.closeSession();
+    this.patch({ activeWorkspaceId: id });
     await this.connection.rpc("workspace.activate", { id }).catch(() => undefined);
     const [agents] = await Promise.all([
       this.connection.rpc("agent.list", id !== "" ? { workspaceId: id } : {}).catch(() => null),
-      this.loadSessions(id),
+      this.loadSessions(sessionId),
     ]);
-    if (agents !== null) this.patch({ agents });
+    if (agents !== null && id === this.state.activeWorkspaceId) this.patch({ agents });
+  }
+
+  private closeSession(): void {
+    this.connection.unsubscribe();
+    this.derivation = null;
+    this.events = [];
+    this.appliedSeq = 0;
+    this.pendingTurn = null;
+    this.patch({ activeSessionId: null, view: null, tasks: [], capsules: [], busy: false });
   }
 
   async addWorkspace(path: string): Promise<void> {
@@ -229,13 +277,18 @@ export class ClientStore {
     this.clearError();
     try {
       await this.connection.rpc("workspace.remove", { id });
+      // 移除的是当前工作区：先退出来，refreshAll 会换到剩下的工作区。
+      if (id === this.state.activeWorkspaceId) {
+        this.closeSession();
+        this.patch({ activeWorkspaceId: "" });
+      }
       await this.refreshAll();
     } catch (error) {
       this.fail(error);
     }
   }
 
-  async createSession(): Promise<void> {
+  async createSession(title?: string): Promise<void> {
     if (this.state.activeWorkspaceId === "") {
       this.patch({ error: t("workspace.none") });
       return;
@@ -244,8 +297,9 @@ export class ClientStore {
     try {
       const created = await this.connection.rpc("session.create", {
         workspaceId: this.state.activeWorkspaceId,
+        ...(title === undefined ? {} : { title }),
       });
-      await this.loadSessions(this.state.activeWorkspaceId);
+      await this.refreshSessions();
       await this.selectSession(created.sessionId);
     } catch (error) {
       this.fail(error);
@@ -253,6 +307,7 @@ export class ClientStore {
   }
 
   async selectSession(sessionId: string): Promise<void> {
+    this.drafting = false;
     this.clearError();
     this.events = [];
     this.appliedSeq = 0;
@@ -261,7 +316,7 @@ export class ClientStore {
       workspaceId: this.state.activeWorkspaceId,
     });
     this.pendingTurn = null;
-    this.patch({ activeSessionId: sessionId, view: null, tasks: [], capsules: [] });
+    this.patch({ activeSessionId: sessionId, view: null, tasks: [], capsules: [], busy: false });
     this.connection.subscribe(sessionId, 0);
     try {
       const tasks = await this.connection.rpc("task.list", { sessionId });
@@ -330,10 +385,7 @@ export class ClientStore {
       ...(turnEnded ? {} : {}),
     });
     if (turnEnded) {
-      void this.connection
-        .rpc("session.list", { workspaceId: this.state.activeWorkspaceId })
-        .then((sessions) => this.patch({ sessions }))
-        .catch(() => undefined);
+      void this.refreshSessions().catch(() => undefined);
     }
   }
 
@@ -369,7 +421,7 @@ export class ClientStore {
   /** 发送一条消息。返回 false 表示没发出去（调用方应当把输入内容还给用户，别静默丢掉）。 */
   async send(text: string): Promise<boolean> {
     // 首页的输入框发消息时还没有会话：先建一个再发，否则这条消息会被静默丢掉。
-    if (this.state.activeSessionId === null) await this.createSession();
+    if (this.state.activeSessionId === null) await this.createSession(draftTitle(text));
     // 正在处理时追问：先打断当前这一轮，等它停下再发（宿主一次只跑一轮）。
     if (this.state.busy) {
       await this.interrupt();
@@ -470,7 +522,7 @@ export class ClientStore {
     if (sessionId === null || title.trim() === "") return;
     try {
       await this.connection.rpc("session.rename", { sessionId, title: title.trim() });
-      await this.loadSessions(this.state.activeWorkspaceId);
+      await this.refreshSessions();
     } catch (error) {
       this.fail(error);
     }
@@ -490,15 +542,8 @@ export class ClientStore {
       this.fail(error);
       return false;
     }
-    if (this.state.activeSessionId === sessionId) {
-      this.connection.unsubscribe();
-      this.derivation = null;
-      this.events = [];
-      this.appliedSeq = 0;
-      this.pendingTurn = null;
-      this.patch({ activeSessionId: null, view: null, tasks: [], capsules: [], busy: false });
-    }
-    await this.loadSessions(this.state.activeWorkspaceId);
+    if (this.state.activeSessionId === sessionId) this.closeSession();
+    await this.loadSessions();
     // 这个会话保存过的胶囊也一起没了，共享上下文面板要跟着刷新。
     await this.loadCapsules();
     return true;

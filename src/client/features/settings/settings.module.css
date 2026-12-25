@@ -17,41 +17,37 @@
 .nav {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 18px 12px;
+  gap: 1px;
+  padding: 12px 8px;
   border-right: 1px solid var(--sc-border);
-  background: var(--sc-bg-sunken);
-  border-bottom-left-radius: 16px;
+  background: var(--sc-bg-side);
 }
 
 .navItem {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 40px;
-  padding: 8px 10px;
+  min-height: 32px;
+  padding: 0 10px;
   border: 0;
   border-radius: 8px;
   background: transparent;
   color: var(--sc-text-dim);
   font: inherit;
   font-size: 13px;
-  line-height: 20px;
   text-align: left;
   cursor: pointer;
 }
 
 .navItem:hover {
-  background: var(--sc-bg-raised);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 
 .navItemActive,
 .navItemActive:hover {
-  background: var(--sc-bg-raised);
+  background: var(--sc-active);
   color: var(--sc-text);
   font-weight: 500;
-  box-shadow: inset 0 0 0 1px var(--sc-border), 0 1px 2px rgb(20 20 19 / 5%);
 }
 
 .pane {
@@ -74,9 +70,8 @@
 
 .heading {
   margin: 0 0 4px;
-  font-family: var(--sc-font-display);
-  font-size: 18px;
-  font-weight: 500;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 1.35;
   letter-spacing: -0.005em;
 }
@@ -189,14 +184,14 @@
   background: transparent;
   color: var(--sc-text-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   cursor: pointer;
 }
 
 .segmentOn {
   background: var(--sc-bg-raised);
   color: var(--sc-text);
-  box-shadow: 0 1px 2px rgb(20 20 19 / 10%);
+  box-shadow: var(--sc-shadow-sm);
 }
 
 @media (max-width: 700px) {

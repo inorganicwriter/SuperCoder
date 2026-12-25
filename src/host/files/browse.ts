@@ -55,6 +55,9 @@ export interface GitSummary {
   readonly isRepo: boolean;
   readonly branch: string;
   readonly changes: GitChange[];
+  /** 已跟踪文件相对 HEAD 的增删行数；未跟踪文件不计。 */
+  readonly additions: number;
+  readonly deletions: number;
   /** git 不可用或超时时的说明；非空表示这次没读到状态。 */
   readonly error: string | null;
 }
@@ -147,7 +150,7 @@ export function readPreview(root: string, rawPath: string): FilePreview {
 /** git 分支与变更清单。不是仓库时如实说，不假装是空变更。 */
 export async function gitSummary(root: string): Promise<GitSummary> {
   if (!isGitRepo(root)) {
-    return { isRepo: false, branch: "", changes: [], error: null };
+    return { isRepo: false, branch: "", changes: [], additions: 0, deletions: 0, error: null };
   }
   const branch = await runProcess("git", ["rev-parse", "--abbrev-ref", "HEAD"], {
     cwd: root,
@@ -159,6 +162,8 @@ export async function gitSummary(root: string): Promise<GitSummary> {
       isRepo: true,
       branch: "",
       changes: [],
+      additions: 0,
+      deletions: 0,
       error: `git status 执行失败（退出码 ${String(status.code)}）：${status.stderr.trim()}`,
     };
   }
@@ -170,10 +175,23 @@ export async function gitSummary(root: string): Promise<GitSummary> {
     if (path === "") continue;
     changes.push({ path: path.replace(/\\/g, "/"), status: code === "" ? "?" : code });
   }
+  // 还没有提交时没有 HEAD，命令失败就按 0 计：行数只是概览，不影响变更清单。
+  const numstat = await runProcess("git", ["diff", "--numstat", "HEAD"], { cwd: root, timeoutMs: 20_000 });
+  let additions = 0;
+  let deletions = 0;
+  for (const line of numstat.code === 0 ? numstat.stdout.split(/\r?\n/) : []) {
+    // 二进制文件是 "-\t-\t路径"，不参与求和。
+    const match = /^(\d+)\t(\d+)\t/.exec(line);
+    if (match === null) continue;
+    additions += Number(match[1]);
+    deletions += Number(match[2]);
+  }
   return {
     isRepo: true,
     branch: branch.code === 0 ? branch.stdout.trim() : "",
     changes,
+    additions,
+    deletions,
     error: null,
   };
 }

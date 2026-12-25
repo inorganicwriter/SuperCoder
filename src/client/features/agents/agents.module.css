@@ -14,7 +14,7 @@
 .dotOff { background: var(--sc-border-strong); }
 
 .name { flex: 1 1 auto; min-width: 0; color: var(--sc-text); font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
-.via { padding: 1px 8px; border-radius: 999px; background: var(--sc-bg-sunken); color: var(--sc-text-dim); font-size: 11.5px; line-height: 18px; white-space: nowrap; }
+.via { padding: 1px 8px; border-radius: 999px; background: var(--sc-bg-sunken); color: var(--sc-text-dim); font-size: 12px; line-height: 18px; white-space: nowrap; }
 .statusReady, .statusMuted { min-width: 52px; color: var(--sc-text-faint); font-size: 12px; text-align: right; white-space: nowrap; }
 .statusReady { color: var(--sc-ok); }
 /* 用两条边画箭头：字符 ⌄ 在不同字体里像字母 v。 */
@@ -40,9 +40,9 @@
 .secretChip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 1px solid var(--sc-border-strong); border-radius: 999px; background: var(--sc-bg-raised); font-size: 12px; }
 .chipRemove { min-height: 0; padding: 0 2px; border: 0; background: transparent; color: var(--sc-text-faint); cursor: pointer; font-size: 13px; line-height: 1; }
 .chipRemove:hover { color: var(--sc-danger); }
-.checkboxRow { display: inline-flex; align-items: center; gap: 8px; color: var(--sc-text-dim); font-size: 12.5px; cursor: pointer; }
+.checkboxRow { display: inline-flex; align-items: center; gap: 8px; color: var(--sc-text-dim); font-size: 13px; cursor: pointer; }
 .advancedDetails { display: flex; flex-direction: column; gap: 10px; padding-top: 10px; border-top: 1px solid var(--sc-border); }
-.advancedSummary { width: fit-content; color: var(--sc-text-dim); font-size: 12.5px; font-weight: 500; cursor: pointer; user-select: none; }
+.advancedSummary { width: fit-content; color: var(--sc-text-dim); font-size: 13px; font-weight: 500; cursor: pointer; user-select: none; }
 .advancedSummary:hover { color: var(--sc-text); }
 .advancedBody { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
 .testRow { display: flex; align-items: center; gap: 8px; }
@@ -55,7 +55,7 @@
 .primaryBtn { border: 1px solid var(--sc-text); background: var(--sc-text); color: var(--sc-bg-raised); }
 .primaryBtn:hover:not(:disabled) { border-color: var(--sc-text); background: color-mix(in srgb, var(--sc-text) 85%, var(--sc-bg)); }
 .secondaryBtn { border: 1px solid var(--sc-border); background: var(--sc-bg-raised); color: var(--sc-text); }
-.secondaryBtn:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-bg-sunken); }
+.secondaryBtn:hover:not(:disabled) { border-color: var(--sc-border-strong); background: var(--sc-hover); }
 .savedNote { color: var(--sc-ok); font-size: 12px; }
 .customSection { display: flex; flex-direction: column; gap: 10px; margin-top: 8px; padding-top: 14px; border-top: 1px solid var(--sc-border); }
 .customHeader { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

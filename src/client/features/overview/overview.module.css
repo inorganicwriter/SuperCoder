@@ -1,0 +1,72 @@
+/* 右侧概览：没有卡片与分隔框，只有小标题和一行行入口。 */
+
+.panel {
+  display: flex;
+  flex: 0 0 288px;
+  flex-direction: column;
+  gap: 14px;
+  width: 288px;
+  min-height: 0;
+  padding: 14px 8px;
+  overflow-y: auto;
+  border-left: 1px solid var(--sc-border);
+  user-select: none;
+}
+
+.panel section + section { padding-top: 12px; border-top: 1px solid var(--sc-border); }
+
+.heading {
+  padding: 0 8px 4px;
+  color: var(--sc-text);
+  font-size: 13px;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text);
+  font-size: 13px;
+  text-align: left;
+}
+
+.row:hover { background: var(--sc-hover); }
+.row svg { color: var(--sc-text-dim); }
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.path,
+.detail,
+.note { color: var(--sc-text-faint); }
+
+.detail { flex: none; font-size: 12px; font-variant-numeric: tabular-nums; }
+.note { margin: 0; padding: 4px 8px; font-size: 13px; }
+.added { color: var(--sc-ok); font-variant-numeric: tabular-nums; }
+.deleted { color: var(--sc-danger); font-variant-numeric: tabular-nums; }
+
+/* 窄窗口：浮在对话上方，不挤正文。 */
+@media (max-width: 1100px) {
+  .panel {
+    position: absolute;
+    top: 44px;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    background: var(--sc-bg-raised);
+    box-shadow: var(--sc-shadow-lg);
+  }
+}

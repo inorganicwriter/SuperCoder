@@ -27,7 +27,6 @@
   background: var(--sc-bg-sunken);
   box-shadow: inset 0 0 0 1px var(--sc-border);
   color: var(--sc-text);
-  font-family: var(--sc-font-display);
   font-size: 16px;
   object-fit: cover;
 }

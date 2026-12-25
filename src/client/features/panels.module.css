@@ -21,8 +21,7 @@
 
 .heading {
   font-size: var(--sc-fs-xs);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-weight: 500;
   color: var(--sc-text-faint);
 }
 
@@ -35,8 +34,8 @@
 .card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 12px 14px;
+  gap: 10px;
+  padding: 14px 16px;
   border: 1px solid var(--sc-border);
   border-radius: 12px;
   background: var(--sc-bg-raised);
@@ -54,26 +53,26 @@
   /* 徽标不参与收缩、不换行：列宽不足时由右侧标题承担压缩。 */
   flex: 0 0 auto;
   white-space: nowrap;
-  padding: 0 var(--sc-space-1);
-  border-radius: var(--sc-radius-sm);
+  padding: 0 8px;
+  border-radius: 999px;
   background: var(--sc-bg-sunken);
-  border: 1px solid var(--sc-border);
+  line-height: 20px;
 }
 
 .badge.unknown {
   color: var(--sc-unknown);
-  border-color: var(--sc-unknown);
+  background: var(--sc-unknown-soft);
 }
 
 .badge.failed,
 .badge.aborted {
   color: var(--sc-danger);
-  border-color: var(--sc-danger);
+  background: var(--sc-danger-soft);
 }
 
 .badge.returned {
   color: var(--sc-ok);
-  border-color: var(--sc-ok);
+  background: var(--sc-ok-soft);
 }
 
 .goal {
@@ -84,7 +83,7 @@
 .kv {
   display: grid;
   grid-template-columns: auto 1fr;
-  gap: 0 var(--sc-space-2);
+  gap: 6px var(--sc-space-4);
   margin: 0;
   font-size: var(--sc-fs-xs);
   color: var(--sc-text-dim);
@@ -100,7 +99,7 @@
 
 .result,
 .block {
-  padding: var(--sc-space-1);
+  padding: 10px 12px;
   border-radius: var(--sc-radius-sm);
   background: var(--sc-bg-sunken);
   font-size: var(--sc-fs-xs);
@@ -230,7 +229,7 @@
 
 .secondaryButton:hover:not(:disabled) {
   border-color: var(--sc-border-strong);
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
 }
 
 .hint {
@@ -267,15 +266,15 @@
 
 .receiptOn,
 .receiptOff {
-  padding: 0 var(--sc-space-1);
-  border-radius: var(--sc-radius-sm);
-  border: 1px solid var(--sc-border);
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--sc-bg-sunken);
   font-size: var(--sc-fs-xs);
 }
 
 .receiptOn {
   color: var(--sc-ok);
-  border-color: var(--sc-ok);
+  background: var(--sc-ok-soft);
 }
 
 .receiptOff {
@@ -304,7 +303,7 @@
   text-align: left;
 }
 
-.inboxItem:hover { background: var(--sc-bg-sunken); }
+.inboxItem:hover { background: var(--sc-hover); }
 
 .inboxDismiss {
   display: inline-flex;
@@ -328,7 +327,7 @@
 .inboxDismiss:focus-visible { opacity: 1; }
 
 .inboxDismiss:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
   color: var(--sc-text);
 }
 

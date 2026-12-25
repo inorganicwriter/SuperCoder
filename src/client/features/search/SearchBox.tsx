@@ -2,7 +2,7 @@
  * 搜索弹窗（对应 Python 版的 `#searchModal`，Ctrl/⌘+K 打开）。
  *
  * 现在的 RPC 没有"全库搜索"这种口子，所以这里只搜两处能确定拿到的数据：
- * 会话标题（已在 `state.sessions` 里）和当前会话的消息（派生视图里）。
+ * 全部工作区的会话标题（已在 `state.allSessions` 里）和当前会话的消息（派生视图里）。
  * 结果上限 20 条 —— 弹窗是"跳转入口"，不是检索页面，不做分页假装自己搜得很全。
  */
 
@@ -33,13 +33,15 @@ export function SearchBox({ onPick }: { readonly onPick: (sessionId: string) => 
     const needle = query.trim().toLowerCase();
     if (needle === "") return [];
     const found: Hit[] = [];
-    for (const session of state.sessions) {
-      if (session.title.toLowerCase().includes(needle)) {
+    for (const session of state.allSessions) {
+      // 工作区已被移除的会话打不开，不列出来。
+      const workspace = state.workspaces.find((item) => item.id === session.workspace);
+      if (workspace !== undefined && session.title.toLowerCase().includes(needle)) {
         found.push({
           kind: "session",
           sessionId: session.sessionId,
           title: session.title,
-          detail: t("search.session"),
+          detail: `${t("search.session")} · ${workspace.name}`,
         });
       }
     }
@@ -53,7 +55,7 @@ export function SearchBox({ onPick }: { readonly onPick: (sessionId: string) => 
       });
     }
     return found.slice(0, MAX_RESULTS);
-  }, [query, state.sessions, state.view, state.activeSessionId]);
+  }, [query, state.allSessions, state.workspaces, state.view, state.activeSessionId]);
 
   return (
     <div className={styles.box}>

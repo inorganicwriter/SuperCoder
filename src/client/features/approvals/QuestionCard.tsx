@@ -22,12 +22,13 @@ export function QuestionCard({ question }: { readonly question: QuestionView }):
   return (
     <div className={styles.card} id={`sc-question-${question.questionId}`}>
       <div className={styles.cardTitle}>{t("question.title")}</div>
-      <div className={styles.cardBody}>{question.question}</div>
+      <div className={styles.question}>{question.question}</div>
       {question.options.length > 0 ? (
-        <div className={styles.optionRow}>
-          {question.options.map((option) => (
-            <button key={option} type="button" disabled={sent} onClick={() => answer(option)}>
-              {option}
+        <div className={styles.options}>
+          {question.options.map((option, index) => (
+            <button key={option} type="button" className={styles.option} disabled={sent} onClick={() => answer(option)}>
+              <span className={styles.optionKey} aria-hidden="true">{String.fromCharCode(65 + index)}</span>
+              <span>{option}</span>
             </button>
           ))}
         </div>

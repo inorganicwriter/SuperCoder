@@ -14,7 +14,7 @@ import { useClientState } from "../../render/SessionProvider.js";
 import { TASK_WORKTREE_STATE_KEY, TaskSandboxSummary } from "./TaskSandboxSummary.js";
 import styles from "./conversation.module.css";
 
-const STATE_KEY = {
+export const TASK_STATE_KEY = {
   spawned: "task.state.spawned",
   queued: "task.state.queued",
   submitted: "task.state.submitted",
@@ -79,7 +79,7 @@ export const TaskCard = memo(function TaskCard({ task }: { readonly task: TaskVi
           </span>
         ) : null}
         {!open ? <span className={styles.taskPreview}>{preview}</span> : null}
-        <span className={`${styles.taskState} ${styles[`task_${task.state}`] ?? ""}`}>{t(STATE_KEY[task.state])}</span>
+        <span className={`${styles.taskState} ${styles[`task_${task.state}`] ?? ""}`}>{t(TASK_STATE_KEY[task.state])}</span>
         <span className={styles.taskChevron} aria-hidden="true" />
       </summary>
       <div className={styles.taskBody}>

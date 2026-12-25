@@ -40,7 +40,7 @@ body {
 
 :where(button:hover:not(:disabled)) {
   border-color: var(--sc-border-strong);
-  background: color-mix(in srgb, var(--sc-bg-raised) 88%, var(--sc-text) 12%);
+  background-image: linear-gradient(var(--sc-hover), var(--sc-hover));
 }
 
 :where(button:disabled) {
@@ -90,9 +90,8 @@ h1,
 h2,
 h3 {
   margin: 0;
-  font-family: var(--sc-font-display);
-  font-weight: 400;
-  letter-spacing: -0.005em;
+  font-weight: 600;
+  letter-spacing: -0.01em;
 }
 
 ul {
@@ -119,12 +118,14 @@ pre {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--sc-border) 70%, transparent);
+  background: var(--sc-border);
+  background-clip: content-box;
+  border: 3px solid transparent;
   border-radius: 10px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--sc-border-strong);
+  background-color: var(--sc-border-strong);
 }
 
 ::-webkit-scrollbar-track {

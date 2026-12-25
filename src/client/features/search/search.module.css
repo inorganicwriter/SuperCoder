@@ -17,7 +17,7 @@
   background: var(--sc-bg-raised);
   color: var(--sc-text);
   font: inherit;
-  font-size: 14.5px;
+  font-size: 14px;
 }
 
 .input:focus {
@@ -30,7 +30,7 @@
   margin: 0;
   padding: 4px 2px;
   color: var(--sc-text-faint);
-  font-size: 12.5px;
+  font-size: 13px;
 }
 
 .list {
@@ -62,7 +62,7 @@
 }
 
 .hit:hover {
-  background: var(--sc-bg-sunken);
+  background: var(--sc-hover);
 }
 
 .hitTitle {

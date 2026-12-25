@@ -8,6 +8,7 @@ import { useState } from "react";
 import { userModels } from "../../../shared/domain/model.js";
 import { t } from "../../locale/index.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
+import { Icon } from "../../render/Icon.js";
 import styles from "./modelSelector.module.css";
 
 export function ModelSelector({ onOpenModels }: { readonly onOpenModels: () => void }): JSX.Element {
@@ -46,9 +47,9 @@ export function ModelSelector({ onOpenModels }: { readonly onOpenModels: () => v
         aria-label={t("composer.model")}
         onClick={() => setOpen((value) => !value)}
       >
-        <span className={isReady ? styles.dot : styles.dotEmpty} />
+        {isReady ? null : <span className={styles.dotEmpty} />}
         <span className={styles.triggerLabel}>{label}</span>
-        <span className={styles.caret}>▾</span>
+        <Icon name="chevron" size={14} />
       </button>
 
       {open ? (

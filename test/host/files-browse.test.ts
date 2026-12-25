@@ -4,6 +4,7 @@
  * 这三条是权限边界，不是功能细节：一旦 `../` 能读，整个 home 都暴露给渲染进程了。
  */
 
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,5 +84,24 @@ describe("Git Status", () => {
     expect(summary.isRepo).toBe(false);
     expect(summary.changes).toEqual([]);
     expect(summary.error).toBeNull();
+  });
+
+  it("reports branch, changed files and line counts relative to HEAD", async () => {
+    const root = makeRoot();
+    const git = (...args: string[]) => execFileSync("git", args, { cwd: root, stdio: "ignore" });
+    git("init", "-q", "-b", "main");
+    git("config", "user.email", "test@example.com");
+    git("config", "user.name", "Test");
+    writeFileSync(join(root, "lines.txt"), "one\ntwo\n");
+    git("add", ".");
+    // 还没有提交：清单照常给，行数为 0。
+    expect(await gitSummary(root)).toMatchObject({ isRepo: true, additions: 0, deletions: 0, error: null });
+    git("commit", "-qm", "init");
+    writeFileSync(join(root, "lines.txt"), "one\nchanged\nthree\n");
+    writeFileSync(join(root, "loose.txt"), "untracked\n");
+
+    const summary = await gitSummary(root);
+    expect(summary).toMatchObject({ branch: "main", additions: 2, deletions: 1 });
+    expect(summary.changes.map((change) => change.path).sort()).toEqual(["lines.txt", "loose.txt"]);
   });
 });

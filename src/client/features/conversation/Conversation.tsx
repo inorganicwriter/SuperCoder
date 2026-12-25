@@ -1,7 +1,7 @@
 /**
  * 对话区。事件按 seq 排好后再分组：
- * - 用户消息单独一块（右侧气泡，下面是"编辑 / 回撤到此处"）；
- * - 两条用户消息之间的所有助手内容（文字、工具调用、任务分派卡片）归在同一个"SuperCoder"名下；
+ * - 用户消息单独一块（右侧气泡，悬停时下面出现"编辑 / 回撤到此处"）；
+ * - 两条用户消息之间的所有助手内容（文字、工具调用、任务分派卡片）归在同一块；
  * - 连续的工具调用收成一行"调用了 N 个工具"，展开才看明细；dispatch_task 由任务分派卡片代替；
  * - 等审批的工具与没回答的提问固定在对话末尾，不会随新内容漂到上面；
  * - 新内容到达时贴底滚动，用户往上翻看时不打断。
@@ -11,6 +11,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import type { TaskView } from "../../../shared/domain/task.js";
 import type { MessageView, QuestionView, ToolCallView } from "../../../shared/session/derive.js";
 import { t } from "../../locale/index.js";
+import { Icon } from "../../render/Icon.js";
 import { Markdown } from "../../render/Markdown.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import type { RewindPreview } from "../../object/store.js";
@@ -104,7 +105,8 @@ const ToolGroup = memo(function ToolGroup({ tools }: { readonly tools: readonly 
   return (
     <details className={styles.toolGroup}>
       <summary className={styles.toolSummary}>
-        <span className={styles.toolSummaryText}>{summary}</span>
+        <Icon name="chevron" size={14} />
+        <span>{summary}</span>
         {running ? <span className={`${styles.toolState} ${styles.running}`}>{t("conversation.toolPending")}</span> : null}
         {failed > 0 ? <span className={`${styles.toolState} ${styles.error}`}>{t("conversation.toolFailed").replace("{n}", String(failed))}</span> : null}
       </summary>
@@ -214,7 +216,9 @@ export function Conversation(): JSX.Element {
   useStickToBottom(rootRef);
 
   if (view === null) {
-    return <div className={styles.placeholder}>{t("status.connecting")}</div>;
+    // 一条事件都没有的会话不会推来视图：这是空对话，不是还在连接。
+    const empty = state.sessions.some((session) => session.sessionId === state.activeSessionId && session.lastSeq === 0);
+    return <div className={styles.placeholder}>{empty ? t("hero.title") : t("status.connecting")}</div>;
   }
 
   const performRewind = async (toSeq: number, token: string, resend: string | null): Promise<void> => {
@@ -303,9 +307,11 @@ export function Conversation(): JSX.Element {
                     <div className={styles.userBubble}>{message.text}</div>
                     <div className={styles.actions}>
                       <button type="button" className={styles.actionButton} onClick={() => setEditing({ seq: message.seq, text: message.text })}>
+                        <Icon name="edit" size={13} />
                         {t("conversation.edit")}
                       </button>
                       <button type="button" className={styles.actionButton} disabled={state.busy} onClick={() => void requestRewind(message.seq, null)}>
+                        <Icon name="undo" size={13} />
                         {t("conversation.rewindTo")}
                       </button>
                     </div>
@@ -319,10 +325,6 @@ export function Conversation(): JSX.Element {
         const isLast = index === blocks.length - 1;
         return (
           <article key={block.key} className={styles.assistant}>
-            <span className={styles.assistantName}>
-              {t("app.name")}
-              {isLast && view.streaming !== null ? <span className={styles.streamingLabel}>{t("conversation.streaming")}</span> : null}
-            </span>
             {block.parts.map((part) => {
               if (part.kind === "text") return <Markdown key={part.key} text={part.text} className={styles.assistantBody} />;
               if (part.kind === "tools") return <ToolGroup key={part.key} tools={part.tools} />;
@@ -345,10 +347,7 @@ export function Conversation(): JSX.Element {
 
       {view.streaming !== null && !streamingInLast ? (
         <article className={styles.assistant} aria-live="polite">
-          <span className={styles.assistantName}>
-            {t("app.name")}
-            <span className={styles.streamingLabel}>{t("conversation.streaming")}</span>
-          </span>
+          {throttledStreaming === "" ? <span className={styles.streamingLabel}>{t("conversation.streaming")}</span> : null}
           <div className={styles.streamingBody}>
             <Markdown text={throttledStreaming} className={styles.assistantBody} />
             <span className={styles.cursor} aria-hidden="true" />
