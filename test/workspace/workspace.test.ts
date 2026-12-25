@@ -95,6 +95,19 @@ describe("Workspace and Path Validation", () => {
 
   it("mutating task acquires workspace lock and explains denial to concurrent tasks", () => {
     const locks = new WorkspaceLocks();
+    // 外部 Agent 主导时：别的对话不能写也不能主导，它自己派出去的任务可以。
+    const leading = new WorkspaceLocks();
+    expect(leading.acquireLead("ws-1", "s1", "登录页").ok).toBe(true);
+    expect(leading.acquire("ws-1", "task-1", "s2")).toMatchObject({ ok: false, error: expect.stringContaining("登录页") });
+    expect(leading.acquireLead("ws-1", "s2", "别的").ok).toBe(false);
+    expect(leading.acquireLead("ws-2", "s2", "别的").ok).toBe(true);
+    expect(leading.acquire("ws-1", "task-1", "s1").ok).toBe(true);
+    leading.releaseLead("ws-1", "s2");
+    leading.releaseLead("ws-1", "s1");
+    // 主导结束后，它派出去的写任务还在跑，别的对话仍要等。
+    expect(leading.acquireLead("ws-1", "s2", "别的").ok).toBe(false);
+    expect(leading.acquireLead("ws-1", "s1", "登录页").ok).toBe(true);
+
     expect(locks.acquire("ws-1", "task-1").ok).toBe(true);
     const second = locks.acquire("ws-1", "task-2");
     expect(second.ok).toBe(false);

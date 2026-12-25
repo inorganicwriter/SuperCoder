@@ -10,12 +10,8 @@
  * - 打断后如果工具结果未知，`turn/end` 记 `unknown`（C7）
  */
 
-import type {
-  LlmChunk,
-  LlmRequest,
-  LlmToolSpec,
-  ToolCallRequest,
-} from "../models/llm.js";
+import { randomUUID } from "node:crypto";
+import { originOf, type LlmChunk, type LlmRequest, type LlmToolSpec, type ToolCallRequest } from "../models/llm.js";
 import type { ModelCatalog } from "../models/catalog.js";
 import type { SessionHandle } from "../session/handle.js";
 import type { Logger } from "../boot/logger.js";
@@ -120,6 +116,7 @@ export class TurnRunner {
       model: profile.model,
     });
     const shared = this.deps.sharedContext?.(session) ?? "";
+    const origin = originOf(profile);
     let contextWindow = profile.contextWindow ?? DEFAULT_CONTEXT_TOKENS;
     /** 接口刚报过超限：下一次请求必须缩到这么多 token 以内。 */
     let shrinkTo: number | null = null;
@@ -141,7 +138,7 @@ export class TurnRunner {
         }
         const view = session.view();
         const rewind = view.rewind === null ? null : { toSeq: view.rewind.toSeq, seq: view.rewind.seq };
-        let messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared });
+        let messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared, origin });
 
         // 用到窗口的 80%，或接口刚报过超限：先把较早的对话交给当前模型概括，再继续这一步。
         const limit = Math.min(Math.floor(COMPRESS_AT * contextWindow), shrinkTo ?? Number.POSITIVE_INFINITY);
@@ -157,14 +154,14 @@ export class TurnRunner {
             if (text === null) summaryFailed = true;
             else {
               session.append("context/summary", { throughSeq: cut, text });
-              messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared });
+              messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared, origin });
               used = contextUsed(session.allEvents(), rewind, messages);
             }
           }
           if (used >= limit) {
             // 真实用量比估算大时按比例收紧，否则"估算放得下"仍会超。
             const maxTokens = Math.floor(limit * Math.min(1, estimateTokens(messages) / used));
-            messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared, maxTokens });
+            messages = buildTurnContext({ events: session.allEvents(), system, rewind, shared, origin, maxTokens });
             this.deps.logger.warn({ sessionId: session.sessionId, maxTokens }, "上下文压缩后仍放不下，已省略较早的内容");
           }
         }
@@ -182,10 +179,15 @@ export class TurnRunner {
         const calls: ToolCallRequest[] = [];
         let failure: ChunkFailure | null = null;
         let truncated = false;
+        let reasoning = "";
         let usage: { inputTokens?: number; outputTokens?: number } | undefined;
 
         for await (const chunk of client.stream(request)) {
           if (signal.aborted) break;
+          if (chunk.type === "reasoning") {
+            reasoning += chunk.text;
+            continue;
+          }
           const handled = this.consume(chunk, session, step, text, calls);
           text = handled.text;
           if (handled.usage !== undefined) usage = handled.usage;
@@ -200,6 +202,8 @@ export class TurnRunner {
         const failed = failure !== null && !signal.aborted;
         if (truncated && !signal.aborted) text = text === "" ? TRUNCATED_NOTE[language] : `${text}\n\n${TRUNCATED_NOTE[language]}`;
         if (!failed && (text !== "" || calls.length > 0)) {
+          const extras = calls.flatMap((call) => (call.extra === undefined ? [] : [{ callId: call.id, extra: call.extra }]));
+          if (reasoning !== "" || extras.length > 0) session.append("assistant/reasoning", { step, origin, text: reasoning, calls: extras });
           session.append("assistant/message", {
             step,
             text,
@@ -280,6 +284,7 @@ export class TurnRunner {
             workspaceId: session.meta.workspace,
             workspacePath: workspace,
             mode: "write",
+            callId: item.call.id,
             name: item.call.name,
             args: item.args,
             signal,
@@ -334,7 +339,7 @@ export class TurnRunner {
   }
 
   private consume(
-    chunk: LlmChunk,
+    chunk: Exclude<LlmChunk, { type: "reasoning" }>,
     session: SessionHandle,
     step: number,
     text: string,
@@ -357,7 +362,8 @@ export class TurnRunner {
       return { text: next, failure: null };
     }
     if (chunk.type === "tool-call") {
-      calls.push(chunk.call);
+      // 服务给的编号可能缺失或跨步重复，统一换成自己的；之后的请求里前后一致即可。
+      calls.push({ ...chunk.call, id: randomUUID() });
       return { text, failure: null };
     }
     if (chunk.type === "done") {

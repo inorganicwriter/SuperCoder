@@ -166,6 +166,19 @@ export const EVENT = {
   }),
 
   /**
+   * 紧跟其后的那条 assistant/message 的思考内容，以及它的工具调用附带的供应商数据（如 Gemini 的签名）。
+   * 界面不显示；之后的请求要原样传回同一家服务，否则思考模型会拒绝请求。
+   */
+  "assistant/reasoning": z.object({
+    ...S,
+    step: z.number().int().nonnegative(),
+    /** 出自哪家服务（接口地址的来源）；换了服务就不再传。 */
+    origin: z.string(),
+    text: z.string(),
+    calls: z.array(z.object({ callId: z.string(), extra: z.record(z.string(), z.unknown()) })),
+  }),
+
+  /**
    * 上下文压缩：seq ≤ throughSeq 的对话已被概括成 text。
    * 只影响喂给模型的上下文；原始事件一条不删，回看与回撤不受影响。
    */

@@ -10,7 +10,7 @@ const user = (seq: number, text = "问"): SessionEvent => ({ seq, at, type: "use
 const reply = (seq: number, inputTokens?: number): SessionEvent =>
   ({ seq, at, type: "assistant/message", step: 0, text: "答", ...(inputTokens === undefined ? {} : { usage: { inputTokens } }) }) as SessionEvent;
 const usage = (events: SessionEvent[], rewind: { toSeq: number; seq: number } | null = null) =>
-  contextUsage({ events, rewind, system: "S", shared: "", contextWindow: 100_000 });
+  contextUsage({ events, rewind, system: "S", shared: "", origin: "https://a.example", contextWindow: 100_000 });
 
 describe("context usage", () => {
   it("prefers what the service measured, but not below what is already in the conversation", () => {

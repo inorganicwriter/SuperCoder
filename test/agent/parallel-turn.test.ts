@@ -194,11 +194,11 @@ describe("Parallel Tool Orchestration", () => {
       expect(capturedRequests).toHaveLength(2);
       const step1ToolMsgs = capturedRequests[1]!.messages.filter((m) => m.role === "tool");
       expect(step1ToolMsgs).toHaveLength(2);
-      // buildTurnContext 为每个 tool result 都配对前一条 assistant(toolCalls)
+      // 同一步的调用都在一条 assistant 消息里，结果按调用顺序跟在后面
       const step1AssistantCalls = capturedRequests[1]!.messages.filter((m) => m.role === "assistant" && (m.toolCalls?.length ?? 0) > 0);
-      expect(step1AssistantCalls).toHaveLength(2);
+      expect(step1AssistantCalls).toHaveLength(1);
       expect(step1ToolMsgs.map((m) => m.toolCallId).sort()).toEqual(
-        step1AssistantCalls.map((m) => m.toolCalls![0]!.id).sort(),
+        step1AssistantCalls[0]!.toolCalls!.map((call) => call.id).sort(),
       );
       const combinedToolText = step1ToolMsgs.map((m) => m.content).join("\n");
       expect(combinedToolText).toContain("t_codex");

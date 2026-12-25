@@ -214,7 +214,7 @@ export class DelegationRunner {
       worktreeMeta = created.value;
       effectiveWorkspace = worktreeMeta.worktreePath;
     } else if (input.mode === "write") {
-      const acquired = locks.acquire(input.workspaceId, childId);
+      const acquired = locks.acquire(input.workspaceId, childId, input.session.sessionId);
       if (!acquired.ok) fail("busy", acquired.error);
       try {
         await this.saveGitBaseline(input, childId, this.takeSnapshot(input, childId));
@@ -451,7 +451,7 @@ export class DelegationRunner {
         };
       }
       const mergeLockId = `merge:${childId}`;
-      const acquired = this.deps.locks.acquire(input.workspaceId, mergeLockId);
+      const acquired = this.deps.locks.acquire(input.workspaceId, mergeLockId, input.session.sessionId);
       if (!acquired.ok) {
         const committed = await commitWorktreeChanges(meta);
         const files = committed.ok ? committed.value.files : [...(meta.files ?? [])];

@@ -211,6 +211,9 @@ export class ExternalTurnRunner {
     }
 
     let compiledEnv: CompiledSandboxEnv | undefined;
+    /** 已经显示给用户的输出。没能正常结束时也要留下来：它可能已经改了文件。 */
+    let streamed = "";
+    const withStreamed = (note: string): string => [streamed.trim(), note].filter((part) => part !== "").join("\n\n");
     let mcpScope: ReturnType<SuperagentMcpBridge["registerTurn"]> | null = null;
 
     try {
@@ -302,6 +305,7 @@ export class ExternalTurnRunner {
           signal,
           onEvent: (event) => {
             if (event.type === "output") {
+              streamed += event.text;
               session.publishTransient({
                 type: "request/delta",
                 seq: session.lastSeq + 1,
@@ -350,6 +354,7 @@ export class ExternalTurnRunner {
       ) {
         this.deps.superagentPrefs.clearSessionThread(session.sessionId, agentId);
         capturedSessionId = undefined;
+        streamed = "";
         result = await runDelegate(undefined, freshInstruction);
       }
 
@@ -365,24 +370,25 @@ export class ExternalTurnRunner {
         session.append("assistant/attempt", { step: 0, reason: detail });
         session.append("assistant/message", {
           step: 0,
-          text: `${language === "zh-CN" ? "外部 Superagent 执行失败" : "External Superagent failed"}：${detail}`,
+          text: withStreamed(`${language === "zh-CN" ? "外部 Superagent 执行失败" : "External Superagent failed"}：${detail}`),
         });
         reason = "agent_error";
         status = sawUncertain ? "unknown" : "completed";
       } else if (result.status === "unknown") {
         session.append("assistant/message", {
           step: 0,
-          text: result.observed,
+          text: withStreamed(result.observed),
         });
         status = "unknown";
       } else {
+        if (streamed.trim() !== "") session.append("assistant/message", { step: 0, text: withStreamed("") });
         status = sawUncertain ? "unknown" : "interrupted";
       }
     } catch (error) {
       this.deps.logger.error({ error, turnId: input.turnId, agentId }, "外部 Superagent 回合异常");
       session.append("assistant/message", {
         step: 0,
-        text: `${language === "zh-CN" ? "回合异常中止" : "Turn aborted by an internal error"}：${messageOf(error)}`,
+        text: withStreamed(`${language === "zh-CN" ? "回合异常中止" : "Turn aborted by an internal error"}：${messageOf(error)}`),
       });
       status = sawUncertain ? "unknown" : "interrupted";
     } finally {

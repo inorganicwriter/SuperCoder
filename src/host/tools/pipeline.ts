@@ -37,6 +37,8 @@ export interface PipelineDeps {
 }
 
 export interface RunToolInput {
+  /** 调用编号；不给就生成一个。 */
+  readonly callId?: string;
   readonly session: SessionHandle;
   readonly workspaceId: string;
   readonly workspacePath: string;
@@ -55,7 +57,7 @@ export class ToolPipeline {
   constructor(private readonly deps: PipelineDeps) {}
 
   async run(input: RunToolInput): Promise<RunToolResult> {
-    const callId = randomUUID();
+    const callId = input.callId ?? randomUUID();
     input.session.append("tool/call", { callId, name: input.name, args: input.args });
 
     const settle = (outcome: ToolOutcome): RunToolResult => {

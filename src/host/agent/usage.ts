@@ -32,12 +32,13 @@ export function contextUsage(input: {
   readonly rewind: Rewind;
   readonly system: string;
   readonly shared: string;
+  readonly origin: string;
   readonly contextWindow: number | undefined;
 }): ContextUsage {
-  const { events, rewind, system, shared } = input;
+  const { events, rewind, system, shared, origin } = input;
   const window = input.contextWindow ?? DEFAULT_CONTEXT_TOKENS;
   return {
-    used: contextUsed(events, rewind, buildTurnContext({ events, system, rewind, shared })),
+    used: contextUsed(events, rewind, buildTurnContext({ events, system, rewind, shared, origin })),
     window,
     assumed: input.contextWindow === undefined,
     compressAt: Math.floor(COMPRESS_AT * window),

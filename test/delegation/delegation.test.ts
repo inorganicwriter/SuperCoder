@@ -480,6 +480,32 @@ describe("Task Dispatch Workflow", () => {
     }
   });
 
+  it("lets a leading chat dispatch write tasks while other chats have to wait", async () => {
+    const fixture = setup({ installed: true });
+    try {
+      const other = fixture.store.create("ws1", "别的对话").sessionId;
+      const dispatch = (sessionId: string) =>
+        fixture.runner.dispatch({
+          session: fixture.store.get(sessionId),
+          workspaceId: "ws1",
+          workspacePath: fixture.home.home,
+          agentId: "codex",
+          goal: "写",
+          instruction: "",
+          mode: "write",
+          taskType: "general",
+          signal: AbortSignal.timeout(5_000),
+        });
+      expect(fixture.locks.acquireLead("ws1", fixture.sessionId, "主导中").ok).toBe(true);
+      await expect(dispatch(other)).rejects.toThrow(/主导中/);
+      expect((await dispatch(fixture.sessionId)).agentId).toBe("codex");
+      expect(fixture.locks.isWriteLocked("ws1")).toBe(false);
+    } finally {
+      fixture.store.closeAll();
+      fixture.home.cleanup();
+    }
+  });
+
   it("denies concurrent mutating tasks when workspace lock is held", async () => {
     const fixture = setup({ installed: true });
     try {

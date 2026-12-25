@@ -334,6 +334,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
     sharedContext: (session) => sharedContextFor(sessions.capsules(session.meta.workspace), session.sessionId, session.meta.createdAt),
   });
   const hub = new AgentHub({
+    locks,
     models,
     tools: pipeline,
     registry,
@@ -431,7 +432,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
       fail("busy", "当前工作区还有对话或任务正在执行，请等它结束或先中断，再回撤。");
     }
     const lockId = `rewind_${randomUUID()}`;
-    const acquired = locks.acquire(workspaceId, lockId);
+    const acquired = locks.acquire(workspaceId, lockId, params.sessionId);
     if (!acquired.ok) fail("busy", acquired.error);
     try {
       session.beginTurn(lockId);
@@ -566,7 +567,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
     const root = requireWorkspacePath(workspaceId);
     return runner.withMergeLock(workspaceId, async () => {
       const mergeLockId = `manual-merge:${params.taskId}`;
-      const acquired = locks.acquire(workspaceId, mergeLockId);
+      const acquired = locks.acquire(workspaceId, mergeLockId, params.sessionId);
       if (!acquired.ok) fail("busy", acquired.error);
       try {
         const snapshot = snapshotWorkspace(root);

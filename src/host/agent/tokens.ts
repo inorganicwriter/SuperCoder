@@ -7,7 +7,8 @@ import type { ChatMessage } from "../models/llm.js";
 export function estimateTokens(messages: readonly ChatMessage[]): number {
   let tokens = 0;
   for (const message of messages) {
-    tokens += estimateText(message.content + (message.toolCalls?.map((call) => call.name + call.arguments).join("") ?? "")) + 4;
+    const calls = message.toolCalls?.map((call) => call.name + call.arguments + (call.extra === undefined ? "" : JSON.stringify(call.extra))).join("") ?? "";
+    tokens += estimateText(message.content + (message.reasoning ?? "") + calls) + 4;
   }
   return tokens;
 }

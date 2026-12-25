@@ -24,6 +24,8 @@ export interface ContextInput {
   readonly maxTokens?: number;
   /** 本工作区其它对话里保存的共享上下文（胶囊），放在系统提示之后。 */
   readonly shared?: string;
+  /** 这次请求发给哪家服务；只带回出自同一家的思考内容。 */
+  readonly origin?: string;
 }
 
 /**
@@ -52,9 +54,31 @@ export function inRewindWindow(
   return seq <= rewind.toSeq || seq > rewind.seq;
 }
 
+/** 一条助手回复，连同它发起的工具调用。结果按调用的顺序紧跟在后面。 */
+interface AssistantTurn {
+  readonly content: string;
+  readonly reasoning?: string;
+  readonly extras: ReadonlyMap<string, Record<string, unknown>>;
+  readonly calls: ToolCallRequest[];
+  readonly results: Map<string, string>;
+}
+
+function assistantTurn(content: string, kept?: { readonly text: string; readonly calls: readonly { readonly callId: string; readonly extra: Record<string, unknown> }[] }): AssistantTurn {
+  return {
+    content,
+    ...(kept === undefined || kept.text === "" ? {} : { reasoning: kept.text }),
+    extras: new Map(kept?.calls.map((call) => [call.callId, call.extra])),
+    calls: [],
+    results: new Map(),
+  };
+}
+
 export function buildTurnContext(input: ContextInput): ChatMessage[] {
-  const messages: ChatMessage[] = [];
-  const pendingCalls = new Map<string, ToolCallRequest>();
+  const entries: Array<ChatMessage | AssistantTurn> = [];
+  const byCall = new Map<string, AssistantTurn>();
+  /** 模型刚说的那句：接下来的调用都是它发起的，要放在同一条消息里传回。 */
+  let speaking: AssistantTurn | null = null;
+  let reasoning: Extract<SessionEvent, { type: "assistant/reasoning" }> | undefined;
   const summary = activeSummary(input.events, input.rewind);
 
   for (const event of input.events) {
@@ -63,37 +87,35 @@ export function buildTurnContext(input: ContextInput): ChatMessage[] {
     if (summary !== null && event.seq <= summary.throughSeq) continue;
     switch (event.type) {
       case "user/message":
-        flushCalls(messages, pendingCalls);
-        messages.push({ role: "user", content: event.text });
+        speaking = null;
+        reasoning = undefined;
+        entries.push({ role: "user", content: event.text });
+        break;
+      case "assistant/reasoning":
+        reasoning = event.origin === input.origin ? event : undefined;
         break;
       case "assistant/message":
-        flushCalls(messages, pendingCalls);
-        messages.push({ role: "assistant", content: event.text });
+        speaking = assistantTurn(event.text, reasoning);
+        reasoning = undefined;
+        entries.push(speaking);
         break;
-      case "tool/call":
-        pendingCalls.set(event.callId, {
-          id: event.callId,
-          name: event.name,
-          arguments: JSON.stringify(event.args ?? {}),
-        });
-        break;
-      case "tool/result": {
-        const call = pendingCalls.get(event.callId);
-        if (call === undefined) break;
-        pendingCalls.delete(event.callId);
-        messages.push({ role: "assistant", content: "", toolCalls: [call] });
-        messages.push({
-          role: "tool",
-          content: renderOutcome(event.outcome),
-          toolCallId: call.id,
-        });
+      case "tool/call": {
+        // 外部 Agent 主导时，调用之前没有回复：每次调用各成一条。
+        const turn: AssistantTurn = speaking ?? assistantTurn("");
+        if (speaking === null) entries.push(turn);
+        const extra = turn.extras.get(event.callId);
+        turn.calls.push({ id: event.callId, name: event.name, arguments: JSON.stringify(event.args ?? {}), ...(extra === undefined ? {} : { extra }) });
+        byCall.set(event.callId, turn);
         break;
       }
+      case "tool/result":
+        byCall.get(event.callId)?.results.set(event.callId, renderOutcome(event.outcome));
+        break;
       default:
         break;
     }
   }
-  flushCalls(messages, pendingCalls);
+  const messages = entries.flatMap((entry) => ("role" in entry ? [entry] : renderAssistant(entry)));
 
   const head: ChatMessage[] = [{ role: "system", content: input.system }];
   if (input.shared !== undefined && input.shared.trim() !== "") {
@@ -150,17 +172,23 @@ function trimOldest(all: readonly ChatMessage[], maxMessages: number, maxTokens:
   return request !== undefined && lastUser < start ? [request, ...kept] : kept;
 }
 
-function flushCalls(messages: ChatMessage[], pending: Map<string, ToolCallRequest>): void {
-  // 没有结果的调用（进程崩过）不能凭空补结果：留一条说明，模型就不会以为工具跑完了。
-  for (const call of pending.values()) {
-    messages.push({ role: "assistant", content: "", toolCalls: [call] });
-    messages.push({
+function renderAssistant(turn: AssistantTurn): ChatMessage[] {
+  // 只有调用、没说话的回复不能单独成一条空消息：有的服务会因此拒绝整个请求。
+  if (turn.content === "" && turn.calls.length === 0) return [];
+  return [
+    {
+      role: "assistant",
+      content: turn.content,
+      ...(turn.reasoning === undefined ? {} : { reasoning: turn.reasoning }),
+      ...(turn.calls.length === 0 ? {} : { toolCalls: turn.calls }),
+    },
+    ...turn.calls.map((call): ChatMessage => ({
       role: "tool",
-      content: "（这次调用没有结果记录：当时进程可能异常退出。不要假设它成功了。）",
+      // 没有结果的调用（进程崩过）不能凭空补结果：留一条说明，模型就不会以为工具跑完了。
+      content: turn.results.get(call.id) ?? "（这次调用没有结果记录：当时进程可能异常退出。不要假设它成功了。）",
       toolCallId: call.id,
-    });
-  }
-  pending.clear();
+    })),
+  ];
 }
 
 function renderOutcome(outcome: { status: string } & Record<string, unknown>): string {

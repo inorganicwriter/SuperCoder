@@ -9,9 +9,11 @@ import { randomUUID } from "node:crypto";
 import type { ContextUsage } from "../../shared/domain/context-usage.js";
 import { DEFAULT_SUPERAGENT_CONFIG, type SuperagentConfig } from "../../shared/domain/superagent.js";
 import type { SessionHandle } from "../session/handle.js";
+import type { WorkspaceLocks } from "../workspace/locks.js";
 import type { Logger } from "../boot/logger.js";
 import { fail } from "../boot/failure.js";
 import type { ModelCatalog } from "../models/catalog.js";
+import { originOf } from "../models/llm.js";
 import type { ApprovalBroker, Decision, RememberScope } from "../tools/approval.js";
 import type { ToolPipeline } from "../tools/pipeline.js";
 import type { ExternalToolSource, ToolRegistry } from "../tools/registry.js";
@@ -38,6 +40,8 @@ export interface AgentHubDeps {
   readonly superagent?: () => SuperagentConfig;
   readonly validateSuperagentAgent?: (agentId: string) => void;
   readonly externalRunner?: ExternalTurnRunner;
+  /** 外部 Agent 主导时占住工作区，避免两个对话同时改文件。 */
+  readonly locks?: WorkspaceLocks;
 }
 
 export interface SendInput {
@@ -70,6 +74,12 @@ export class AgentHub {
       }
       this.deps.validateSuperagentAgent?.(activeSuperagent.agentId);
       session.beginTurn(turnId);
+      const workspaceId = session.meta.workspace;
+      const claimed = this.deps.locks?.acquireLead(workspaceId, session.sessionId, session.meta.title);
+      if (claimed?.ok === false) {
+        session.endTurn();
+        fail("busy", claimed.error);
+      }
       const controller = new AbortController();
       this.controllers.set(turnId, controller);
       const run = this.deps.externalRunner
@@ -86,6 +96,7 @@ export class AgentHub {
           return "unknown" as TurnStatus;
         })
         .finally(() => {
+          this.deps.locks?.releaseLead(workspaceId, session.sessionId);
           this.controllers.delete(turnId);
           session.endTurn();
           session.writeIndex();
@@ -167,6 +178,7 @@ export class AgentHub {
         model: profile.model,
       }),
       shared: this.deps.sharedContext?.(session) ?? "",
+      origin: originOf(profile),
       contextWindow: profile.contextWindow,
     });
   }

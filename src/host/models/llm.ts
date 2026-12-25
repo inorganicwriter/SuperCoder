@@ -16,6 +16,8 @@ export interface ToolCallRequest {
   readonly name: string;
   /** 模型给的原始 JSON 字符串；解析失败要显式报错，不能悄悄吞掉。 */
   readonly arguments: string;
+  /** 供应商随调用附带的数据，要原样传回。 */
+  readonly extra?: Record<string, unknown>;
 }
 
 export interface ChatMessage {
@@ -23,6 +25,8 @@ export interface ChatMessage {
   readonly content: string;
   readonly toolCallId?: string;
   readonly toolCalls?: readonly ToolCallRequest[];
+  /** 模型给出这条回复之前的思考内容。 */
+  readonly reasoning?: string;
 }
 
 export interface LlmToolSpec {
@@ -47,6 +51,7 @@ export interface LlmRequest {
 
 export type LlmChunk =
   | { readonly type: "text"; readonly text: string }
+  | { readonly type: "reasoning"; readonly text: string }
   | { readonly type: "tool-call"; readonly call: ToolCallRequest }
   | {
       readonly type: "done";
@@ -137,6 +142,21 @@ export interface OpenAiCompatibleOptions {
 }
 
 /**
+ * 这些服务的思考模型要求每条历史回复都带思考内容。别的模型答的、旧版本没存的，用一个空格占位：
+ * 空串可能被当成没传。
+ */
+const REASONING_HOSTS = /^https?:\/\/([\w-]+\.)*(deepseek\.com|moonshot\.(cn|ai)|kimi\.com)([:/]|$)/i;
+
+/** 思考内容只对给出它的那家服务有意义，用接口地址的来源区分。 */
+export function originOf(profile: ModelProfile): string {
+  try {
+    return new URL(profile.baseUrl).origin;
+  } catch {
+    return profile.baseUrl;
+  }
+}
+
+/**
  * OpenAI 兼容的流式客户端。
  *
  * 只做三件事：发请求、把 SSE 增量译成 chunk、把工具调用拼齐。
@@ -156,9 +176,10 @@ export class OpenAiCompatibleClient implements LlmClient {
   }
 
   async *stream(request: LlmRequest): AsyncGenerator<LlmChunk> {
+    const withReasoning = this.profile.kind === "deepseek" || REASONING_HOSTS.test(this.profile.baseUrl) || request.messages.some((message) => message.reasoning !== undefined);
     const body: Record<string, unknown> = {
       model: this.profile.model,
-      messages: request.messages.map(toOpenAiMessage),
+      messages: request.messages.map((message) => toOpenAiMessage(message, withReasoning)),
       stream: true,
       stream_options: { include_usage: true },
     };
@@ -213,7 +234,7 @@ export class OpenAiCompatibleClient implements LlmClient {
     const maxChars = request.maxOutputChars ?? DEFAULT_MAX_OUTPUT_CHARS;
     let produced = 0;
     let usage: { inputTokens?: number; outputTokens?: number } | undefined;
-    const pendingCalls = new Map<number, { id: string; name: string; arguments: string }>();
+    const pendingCalls = new Map<number, { id: string; name: string; arguments: string; extra?: Record<string, unknown> }>();
 
     let finish: string | null = null;
     let ended = false;
@@ -257,6 +278,7 @@ export class OpenAiCompatibleClient implements LlmClient {
       if (!choice) continue;
       if (choice.finish_reason) finish = choice.finish_reason;
       const delta = choice.delta;
+      if (delta?.reasoning_content) yield { type: "reasoning", text: delta.reasoning_content };
       if (delta?.content) {
         produced += delta.content.length;
         if (produced > maxChars) {
@@ -273,6 +295,8 @@ export class OpenAiCompatibleClient implements LlmClient {
         const index = call.index ?? 0;
         const current = pendingCalls.get(index) ?? { id: "", name: "", arguments: "" };
         pendingCalls.set(index, {
+          ...current,
+          ...(call.extra_content ? { extra: call.extra_content } : {}),
           id: call.id || current.id,
           name: call.function?.name || current.name,
           arguments: current.arguments + (call.function?.arguments ?? ""),
@@ -303,6 +327,7 @@ export class OpenAiCompatibleClient implements LlmClient {
           id: call.id === "" ? `call-${index}` : call.id,
           name: call.name,
           arguments: call.arguments === "" ? "{}" : call.arguments,
+          ...(call.extra === undefined ? {} : { extra: call.extra }),
         },
       };
     }
@@ -340,31 +365,36 @@ interface OpenAiStreamChunk {
     readonly finish_reason?: string | null;
     readonly delta?: {
       readonly content?: string | null;
+      readonly reasoning_content?: string | null;
       readonly tool_calls?: ReadonlyArray<{
         readonly index?: number | null;
         readonly id?: string | null;
+        readonly extra_content?: Record<string, unknown> | null;
         readonly function?: { readonly name?: string | null; readonly arguments?: string | null } | null;
       }> | null;
     } | null;
   }> | null;
 }
 
-function toOpenAiMessage(message: ChatMessage): Record<string, unknown> {
+function toOpenAiMessage(message: ChatMessage, withReasoning: boolean): Record<string, unknown> {
   if (message.role === "tool") {
     return { role: "tool", content: message.content, tool_call_id: message.toolCallId ?? "" };
   }
+  const reasoning = withReasoning && message.role === "assistant" ? { reasoning_content: message.reasoning ?? " " } : {};
   if (message.role === "assistant" && message.toolCalls !== undefined && message.toolCalls.length > 0) {
     return {
       role: "assistant",
       content: message.content === "" ? null : message.content,
+      ...reasoning,
       tool_calls: message.toolCalls.map((call) => ({
         id: call.id,
         type: "function",
         function: { name: call.name, arguments: call.arguments },
+        ...(call.extra === undefined ? {} : { extra_content: call.extra }),
       })),
     };
   }
-  return { role: message.role, content: message.content };
+  return { role: message.role, content: message.content, ...reasoning };
 }
 
 async function* readSseLines(

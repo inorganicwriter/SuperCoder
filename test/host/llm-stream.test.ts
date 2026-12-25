@@ -46,9 +46,10 @@ describe("streamed replies in the shape real services send", () => {
     expect(chunks).toEqual([{ type: "tool-call", call: { id: "call_1", name: "dispatch_task", arguments: '{"a":1}' } }, { type: "done" }]);
   });
 
-  it("skips the reasoning a model sends before its answer", async () => {
+  it("keeps reasoning apart from the answer", async () => {
     const chunks = await stream(part({ role: "assistant", content: null, reasoning_content: "想一想" }) + part({ content: "答案", reasoning_content: null }) + part(null, "stop") + DONE);
     expect(textOf(chunks)).toBe("答案");
+    expect(chunks[0]).toEqual({ type: "reasoning", text: "想一想" });
     expect(chunks.at(-1)?.type).toBe("done");
   });
 
