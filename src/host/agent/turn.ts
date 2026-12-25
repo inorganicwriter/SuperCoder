@@ -11,22 +11,21 @@
  */
 
 import type {
-  ChatMessage,
   LlmChunk,
   LlmRequest,
   LlmToolSpec,
   ToolCallRequest,
 } from "../models/llm.js";
-import type { SessionEvent } from "../../shared/session/events.js";
 import type { ModelCatalog } from "../models/catalog.js";
 import type { SessionHandle } from "../session/handle.js";
 import type { Logger } from "../boot/logger.js";
 import type { ToolPipeline } from "../tools/pipeline.js";
 import type { ExternalToolSource, ToolRegistry } from "../tools/registry.js";
 import type { ApprovalBroker } from "../tools/approval.js";
-import { activeSummary, buildTurnContext } from "./context.js";
+import { buildTurnContext } from "./context.js";
 import { COMPRESS_AT, DEFAULT_CONTEXT_TOKENS, compressionCut, summarize, transcriptPieces } from "./compress.js";
 import { estimateTokens } from "./tokens.js";
+import { contextUsed } from "./usage.js";
 import { partitionToolCalls, type PreparedToolCall } from "./parallel.js";
 import { buildSystemPrompt } from "./prompt/system.js";
 
@@ -361,26 +360,4 @@ function parseArgs(raw: string): { ok: true; value: unknown } | { ok: false; mes
       message: `工具参数不是合法 JSON：${String(error)}。`,
     };
   }
-}
-
-/**
- * 这次请求大概要用多少上下文：取"上一次请求的真实输入 token"和"本次估算"的较大者。
- * 真实用量只认最新摘要之后的那次——压缩前的用量已经不代表现在。
- */
-function contextUsed(
-  events: readonly SessionEvent[],
-  rewind: { readonly toSeq: number; readonly seq: number } | null,
-  messages: readonly ChatMessage[],
-): number {
-  const summarySeq = activeSummary(events, rewind)?.seq ?? 0;
-  let measured = 0;
-  for (let at = events.length - 1; at >= 0; at -= 1) {
-    const event = events[at];
-    if (event === undefined || event.seq <= summarySeq) break;
-    if (event.type === "assistant/message" && event.usage?.inputTokens !== undefined) {
-      measured = event.usage.inputTokens;
-      break;
-    }
-  }
-  return Math.max(measured, estimateTokens(messages));
 }

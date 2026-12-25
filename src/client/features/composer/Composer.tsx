@@ -11,6 +11,7 @@ import { Icon } from "../../render/Icon.js";
 import { useClientState, useStore } from "../../render/SessionProvider.js";
 import type { GitSummary } from "../explorer/git-status.js";
 import { COMPOSER_INPUT_ID } from "./input-id.js";
+import { ContextMeter } from "./ContextMeter.js";
 import { ModelSelector } from "./ModelSelector.js";
 import styles from "./composer.module.css";
 
@@ -154,6 +155,7 @@ export function Composer({
         <span className={styles.hint} role="status">
           {fix === null ? hint : <button type="button" className={styles.fix} title={t(fix.key)} onClick={() => onFixLead(fix.section)}>{t(fix.key)}</button>}
         </span>
+        <ContextMeter onOpenModels={() => onFixLead("models")} />
         <ModelSelector onOpenModels={() => onFixLead("models")} />
       </div>
       {examples ? (

@@ -32,6 +32,7 @@ import { ToolPipeline } from "../../src/host/tools/pipeline.js";
 import { ToolRegistry } from "../../src/host/tools/registry.js";
 import type { DelegationRequest, DelegationResult } from "../../src/shared/domain/delegation.js";
 import type { DelegationProvider, ProviderCapabilities } from "../../src/shared/domain/provider.js";
+import { TEST_MODEL } from "../helpers/model.js";
 import { makeTempHome } from "../helpers/temp.js";
 
 const cleanups: Array<() => Promise<void>> = [];
@@ -331,6 +332,13 @@ describe("External Agent as Superagent", () => {
     const summarized = receivedRequests.pop()!;
     expect(summarized.instruction).toContain("- 数据库已换成 SQLite（摘要）");
     expect(summarized.instruction).not.toContain("已换\n");
+
+    // 外部 Agent 自己管理上下文，不显示用量；换回模型主导才有。
+    models.upsert(TEST_MODEL);
+    expect(hub.contextUsage(session)).toBeNull();
+    superagentPrefs.set({ kind: "model" });
+    expect(hub.contextUsage(session)).toMatchObject({ assumed: true, summary: "- 数据库已换成 SQLite（摘要）" });
+    superagentPrefs.set({ kind: "agent", agentId: "stub-super" });
 
     // 倒带到第 1 条用户消息处（抹除助手回复之后的内容）：应清空旧绑定并开启新会话
     const firstUserSeq = session.view().messages[0]!.seq;

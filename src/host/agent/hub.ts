@@ -6,6 +6,7 @@
  */
 
 import { randomUUID } from "node:crypto";
+import type { ContextUsage } from "../../shared/domain/context-usage.js";
 import { DEFAULT_SUPERAGENT_CONFIG, type SuperagentConfig } from "../../shared/domain/superagent.js";
 import type { SessionHandle } from "../session/handle.js";
 import type { Logger } from "../boot/logger.js";
@@ -16,7 +17,9 @@ import type { ToolPipeline } from "../tools/pipeline.js";
 import type { ExternalToolSource, ToolRegistry } from "../tools/registry.js";
 import type { ExternalTurnRunner } from "./external-turn.js";
 import type { QuestionBroker } from "./questions.js";
+import { buildSystemPrompt } from "./prompt/system.js";
 import { TurnRunner, type TurnStatus } from "./turn.js";
+import { contextUsage } from "./usage.js";
 
 export interface AgentHubDeps {
   readonly models: ModelCatalog;
@@ -143,6 +146,29 @@ export class AgentHub {
 
     this.runs.set(turnId, run);
     return { turnId };
+  }
+
+  /**
+   * 当前主导模型的上下文用量；由外部 Agent 主导或没有默认模型时是 null。
+   * 不为了显示去连 MCP 服务，所以估算里不含外部工具；接口返回过真实用量后以它为准。
+   */
+  contextUsage(session: SessionHandle): ContextUsage | null {
+    const modelId = this.deps.models.defaultModelId;
+    if (modelId === null || this.deps.superagent?.().kind === "agent") return null;
+    const profile = this.deps.models.get(modelId);
+    const { rewind } = session.view();
+    return contextUsage({
+      events: session.allEvents(),
+      rewind,
+      system: buildSystemPrompt({
+        workspacePath: this.deps.workspacePathOf(session),
+        toolNames: this.deps.registry.names(),
+        language: this.deps.language(),
+        model: profile.model,
+      }),
+      shared: this.deps.sharedContext?.(session) ?? "",
+      contextWindow: profile.contextWindow,
+    });
   }
 
   /**

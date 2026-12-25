@@ -380,6 +380,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
   // —— session ——
   router.register("session.list", (params) => sessions.list(params.workspaceId));
   router.register("session.create", (params) => sessions.create(params.workspaceId, params.title));
+  router.register("session.context", (params) => hub.contextUsage(sessions.get(params.sessionId)));
   router.register("session.rename", (params) => {
     sessions.rename(params.sessionId, params.title);
     return {};
@@ -946,7 +947,7 @@ export async function startHost(options: HostOptions = {}): Promise<RunningHost>
 /** 方法数量变化时同步检查协议与注册面。 */
 function assertMethodCount(): void {
   const count = Object.keys(METHODS).length;
-  if (count !== 56) throw new Error(`RPC 方法数量应为 56，实际 ${count}`);
+  if (count !== 57) throw new Error(`RPC 方法数量应为 57，实际 ${count}`);
 }
 
 /** 诊断包：脱敏设置 + 会话日志 + 说明；不含任何密钥。 */

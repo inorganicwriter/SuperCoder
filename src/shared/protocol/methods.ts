@@ -7,6 +7,7 @@
 
 import { z } from "zod";
 import { CapsuleSchema } from "../domain/capsule.js";
+import { ContextUsageSchema } from "../domain/context-usage.js";
 import { CustomAgentSchema } from "../domain/custom-agent.js";
 import { McpServerInputSchema, McpServerSchema } from "../domain/mcp.js";
 import { ModelProfileSchema, ModelProfileViewSchema, AvailableModelsSchema, ModelProviderKindSchema, ModelTestResultSchema } from "../domain/model.js";
@@ -58,6 +59,11 @@ export const METHODS = {
   "session.create": {
     params: z.object({ workspaceId: z.string(), title: z.string().optional() }),
     result: z.object({ sessionId: z.string() }),
+  },
+  /** 由外部 Agent 主导或没有可用模型时是 null：上下文不归这里管。 */
+  "session.context": {
+    params: z.object({ sessionId: z.string() }),
+    result: ContextUsageSchema.nullable(),
   },
   "session.rename": {
     params: z.object({ sessionId: z.string(), title: z.string().min(1) }),

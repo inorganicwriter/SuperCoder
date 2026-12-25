@@ -5,6 +5,7 @@
  * 与服务端共享相同的纯函数状态派生逻辑，保证界面状态与事件日志投影一致。
  */
 
+import type { ContextUsage } from "../../shared/domain/context-usage.js";
 import { SessionDerivation, type DerivedView } from "../../shared/session/derive.js";
 import { isTransientEvent, type SessionEvent } from "../../shared/session/events.js";
 import type { SessionSummary } from "../../shared/session/derive.js";
@@ -495,6 +496,15 @@ export class ClientStore {
     const deadline = Date.now() + timeoutMs;
     while (this.state.busy && Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  }
+
+  /** 读不到时返回 null：用量只是辅助信息，不打断用户。 */
+  async contextUsage(sessionId: string): Promise<ContextUsage | null> {
+    try {
+      return await this.connection.rpc("session.context", { sessionId });
+    } catch {
+      return null;
     }
   }
 

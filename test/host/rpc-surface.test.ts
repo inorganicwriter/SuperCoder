@@ -73,7 +73,29 @@ describe("RPC Callable Surface", () => {
     try {
       const registered = fixture.host.router.methods().sort();
       expect(registered).toEqual(Object.keys(METHODS).sort());
-      expect(registered).toHaveLength(56);
+      expect(registered).toHaveLength(57);
+    } finally {
+      await fixture.cleanup();
+    }
+  });
+
+  it("reports context use against the default model's window, and nothing when there is no model", async () => {
+    const fixture = await boot();
+    try {
+      const path = join(fixture.home, "ws-context");
+      mkdirSync(path, { recursive: true });
+      const workspace = await fixture.call("workspace.add", { path });
+      const { sessionId } = await fixture.call("session.create", { workspaceId: workspace.id, title: "用量" });
+      expect(await fixture.call("session.context", { sessionId })).toBeNull();
+
+      await fixture.call("model.upsert", { profile: TEST_MODEL });
+      const assumed = await fixture.call("session.context", { sessionId });
+      expect(assumed).toMatchObject({ window: 1_000_000, assumed: true, summary: null });
+      expect(assumed!.used).toBeGreaterThan(0);
+
+      await fixture.call("model.upsert", { profile: { ...TEST_MODEL, contextWindow: 64_000 } });
+      expect(await fixture.call("session.context", { sessionId })).toMatchObject({ window: 64_000, assumed: false, compressAt: 51_200 });
+      expect((await fixture.errorOf("session.context", { sessionId: "missing" })).code).toBe("not_found");
     } finally {
       await fixture.cleanup();
     }

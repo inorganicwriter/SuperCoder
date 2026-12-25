@@ -1,0 +1,47 @@
+.wrap { position: relative; display: inline-flex; flex: none; }
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--sc-text-dim);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.trigger:hover { background: var(--sc-hover); color: var(--sc-text); }
+.trigger.near { color: var(--sc-warn); }
+
+.track, .fill { fill: none; stroke: currentColor; stroke-width: 2; }
+.track { opacity: 0.25; }
+
+.backdrop { position: fixed; inset: 0; z-index: 40; }
+
+.popover {
+  position: absolute;
+  z-index: 41;
+  right: 0;
+  bottom: calc(100% + 8px);
+  width: 320px;
+  padding: 12px 14px;
+  border: 1px solid var(--sc-border);
+  border-radius: 12px;
+  background: var(--sc-bg-raised);
+  box-shadow: var(--sc-shadow-lg);
+  color: var(--sc-text-dim);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.popover p { margin: 6px 0 0; }
+.head { display: flex; justify-content: space-between; gap: 12px; color: var(--sc-text); font-variant-numeric: tabular-nums; }
+.link { min-height: 0; padding: 0; border: 0; background: transparent; color: var(--sc-text); font-size: inherit; text-decoration: underline; }
+.link:hover:not(:disabled) { border: 0; background: transparent; }
+.popover details { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--sc-border); }
+.popover summary { cursor: pointer; }
+.summary { max-height: 220px; margin-top: 6px; overflow-y: auto; color: var(--sc-text); white-space: pre-wrap; overflow-wrap: anywhere; }

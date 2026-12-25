@@ -8,8 +8,8 @@ import { BUILTIN_TOOL_NAMES } from "../src/shared/domain/builtin-tools.js";
 
 describe("Core Protocol and Contract Specifications", () => {
   it("maintains consistent RPC method names and count", () => {
-    expect(METHOD_NAMES).toHaveLength(56);
-    expect(new Set(METHOD_NAMES).size).toBe(56);
+    expect(METHOD_NAMES).toHaveLength(57);
+    expect(new Set(METHOD_NAMES).size).toBe(57);
   });
 
   it("defines complete and immutable builtin tools collection", () => {

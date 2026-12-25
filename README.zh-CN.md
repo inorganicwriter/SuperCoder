@@ -74,7 +74,7 @@ workspaces.json                   # 已关联的工作区路径列表
 
 ```bash
 pnpm check     # 类型检查、oxlint、架构依赖边界与 i18n 校验
-pnpm test      # 全量单元测试（72 个测试文件 / 482 个测试用例）
+pnpm test      # 全量单元测试（73 个测试文件 / 487 个测试用例）
 pnpm bench     # 性能基准测试
 pnpm dist      # 打包桌面安装包
 ```
