@@ -20,6 +20,7 @@ import {
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isOwnPage, openableUrl } from "./links.cjs";
 
 interface HostHandle {
   readonly port: number;
@@ -138,11 +139,11 @@ function registerBootstrapChannel(handle: HostHandle): void {
   /**
  * 把链接交给系统浏览器。Google 登录必须走系统浏览器（嵌入式 webview 会被
  * Google 判成 disallowed_useragent），所以需要一个 IPC 桥。
- * 只放行 http/https，别的 scheme 一律拒绝。
+ * 只放行网页和邮件地址，别的协议一律拒绝。
  */
 ipcMain.handle("sc:open-external", async (_event, raw: unknown): Promise<boolean> => {
-  const url = typeof raw === "string" ? raw : "";
-  if (!url.startsWith("https://") && !url.startsWith("http://")) return false;
+  const url = openableUrl(raw);
+  if (url === null) return false;
   await shell.openExternal(url);
   return true;
 });
@@ -157,6 +158,11 @@ ipcMain.handle("sc:pick-directory", async (): Promise<string | null> => {
     if (result.canceled) return null;
     return result.filePaths[0] ?? null;
   });
+}
+
+function openOutside(raw: string): void {
+  const url = openableUrl(raw);
+  if (url !== null) void shell.openExternal(url);
 }
 
 function createWindow(handle: HostHandle): void {
@@ -190,13 +196,13 @@ function createWindow(handle: HostHandle): void {
 
   // 只允许留在本机页面里：外部链接交给系统浏览器。
   window.webContents.setWindowOpenHandler(({ url }) => {
-    if (url.startsWith("http://") || url.startsWith("https://")) void shell.openExternal(url);
+    openOutside(url);
     return { action: "deny" };
   });
   window.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith(handle.url)) {
+    if (!isOwnPage(url, handle.url)) {
       event.preventDefault();
-      void shell.openExternal(url);
+      openOutside(url);
     }
   });
 

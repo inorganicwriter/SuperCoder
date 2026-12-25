@@ -468,6 +468,10 @@ export class SessionDerivation {
         }
         break;
       }
+      case "assistant/attempt":
+        // 这次没成：清掉已经流出来的半截，重试时从头显示，不接在后面。
+        this.streaming = null;
+        break;
       case "request/delta": {
         // 同 step 的增量接着拼；换 step 说明是新的一段回答，从头累积。
         const carried = this.streaming?.step === event.step ? this.streaming.text : "";

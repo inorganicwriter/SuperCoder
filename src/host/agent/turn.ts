@@ -36,6 +36,15 @@ const OVERFLOW_HINT = {
   en: "\n\nThis request is larger than the model's context window. Set its context window under Models, or start a new chat.",
 } as const;
 
+const TRUNCATED_NOTE = {
+  "zh-CN": "（达到模型的输出上限，回复没有说完。可以发“继续”让它接着说。）",
+  en: "(The reply hit the model's output limit and is incomplete. Send \"continue\" to carry on.)",
+} as const;
+
+/** 重试前等多久；服务要求等更久时按它说的，超过上限就不等了，直接告诉用户。 */
+const RETRY_DELAY_MS = 2_000;
+const MAX_RETRY_WAIT_MS = 30_000;
+
 export interface TurnDeps {
   readonly models: ModelCatalog;
   readonly tools: ToolPipeline;
@@ -46,6 +55,8 @@ export interface TurnDeps {
   readonly language: () => "zh-CN" | "en";
   readonly workspacePath: () => string;
   readonly maxSteps?: number;
+  /** 服务没说等多久时，重试前的等待；测试里设为 0。 */
+  readonly retryDelayMs?: number;
   readonly canParallelDispatch?: (agentId: string, mode: "read-only" | "write") => boolean;
   readonly maxParallelCalls?: number;
   /** 本工作区其它对话保存的共享上下文（胶囊），新对话开始时带入。 */
@@ -170,6 +181,7 @@ export class TurnRunner {
         let text = "";
         const calls: ToolCallRequest[] = [];
         let failure: ChunkFailure | null = null;
+        let truncated = false;
         let usage: { inputTokens?: number; outputTokens?: number } | undefined;
 
         for await (const chunk of client.stream(request)) {
@@ -177,13 +189,17 @@ export class TurnRunner {
           const handled = this.consume(chunk, session, step, text, calls);
           text = handled.text;
           if (handled.usage !== undefined) usage = handled.usage;
+          if (chunk.type === "done" && chunk.truncated === true) truncated = true;
           if (handled.failure !== null) {
             failure = handled.failure;
             break;
           }
         }
 
-        if (text !== "" || calls.length > 0) {
+        // 出错的这次不算正式回复：重试成功后只留完整的那份，已输出的部分记在 assistant/attempt 里。
+        const failed = failure !== null && !signal.aborted;
+        if (truncated && !signal.aborted) text = text === "" ? TRUNCATED_NOTE[language] : `${text}\n\n${TRUNCATED_NOTE[language]}`;
+        if (!failed && (text !== "" || calls.length > 0)) {
           session.append("assistant/message", {
             step,
             text,
@@ -210,16 +226,18 @@ export class TurnRunner {
             continue;
           }
           // 步骤不可重试或已达到重试上限，直接返回失败状态。
-          if (!failure.retryable || retriedSteps.has(step)) {
+          const delay = failure.retryAfterMs ?? this.deps.retryDelayMs ?? RETRY_DELAY_MS;
+          if (!failure.retryable || retriedSteps.has(step) || delay > MAX_RETRY_WAIT_MS) {
             session.append("assistant/message", {
               step,
-              text: `${language === "zh-CN" ? "模型调用失败" : "Model call failed"}：${failure.message}${failure.overflow === undefined ? "" : OVERFLOW_HINT[language]}`,
+              text: `${text === "" ? "" : `${text}\n\n`}${language === "zh-CN" ? "模型调用失败" : "Model call failed"}：${failure.message}${failure.overflow === undefined ? "" : OVERFLOW_HINT[language]}`,
             });
             reason = "model_error";
             break;
           }
           // C6：超长/可重试错误显式失败并重试一次。重试沿用同一个 step；不写入 assistant/message 以免污染后续上下文。
           retriedSteps.add(step);
+          await waitFor(delay, signal);
           continue;
         }
 
@@ -349,6 +367,20 @@ export class TurnRunner {
     }
     return { text, failure: chunk };
   }
+}
+
+/** 等一段时间；用户中断时立刻返回。 */
+function waitFor(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (ms <= 0 || signal.aborted) return resolve();
+    const done = (): void => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done);
+  });
 }
 
 function parseArgs(raw: string): { ok: true; value: unknown } | { ok: false; message: string } {

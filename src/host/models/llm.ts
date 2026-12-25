@@ -51,6 +51,8 @@ export type LlmChunk =
   | {
       readonly type: "done";
       readonly usage?: { readonly inputTokens?: number; readonly outputTokens?: number };
+      /** 达到输出上限，回复没有说完。 */
+      readonly truncated?: boolean;
     }
   | {
       readonly type: "error";
@@ -58,7 +60,11 @@ export type LlmChunk =
       readonly retryable: boolean;
       /** 请求超出模型的上下文窗口；接口说了上限是多少就带上。 */
       readonly overflow?: { readonly limit?: number };
+      /** 服务要求过多久再试；没说就由调用方决定。 */
+      readonly retryAfterMs?: number;
     };
+
+type LlmErrorChunk = Extract<LlmChunk, { type: "error" }>;
 
 export interface LlmClient {
   readonly id: string;
@@ -189,11 +195,13 @@ export class OpenAiCompatibleClient implements LlmClient {
       const text = await response.text().catch(() => "");
       const retryable = response.status === 429 || response.status >= 500;
       const overflow = contextOverflow(response.status, text);
+      const retryAfterMs = retryAfter(response);
       yield {
         type: "error",
         message: `模型服务返回 ${response.status}：${text.slice(0, 300)}`,
         retryable,
         ...(overflow === null ? {} : { overflow }),
+        ...(retryAfterMs === undefined ? {} : { retryAfterMs }),
       };
       return;
     }
@@ -207,27 +215,49 @@ export class OpenAiCompatibleClient implements LlmClient {
     let usage: { inputTokens?: number; outputTokens?: number } | undefined;
     const pendingCalls = new Map<number, { id: string; name: string; arguments: string }>();
 
-    for await (const line of readSseLines(response.body, request.signal)) {
-      if (line === "[DONE]") break;
-      let parsed: OpenAiStreamChunk;
+    let finish: string | null = null;
+    let ended = false;
+
+    const lines = readSseLines(response.body, request.signal);
+    while (true) {
+      let line: string;
       try {
-        parsed = JSON.parse(line) as OpenAiStreamChunk;
+        const next = await lines.next();
+        if (next.done === true) break;
+        line = next.value;
+      } catch (error) {
+        if (request.signal?.aborted === true) return;
+        yield { type: "error", message: `与模型服务的连接中断，回复不完整：${String(error)}`, retryable: true };
+        return;
+      }
+      if (line === "[DONE]") {
+        ended = true;
+        break;
+      }
+      let parsed: OpenAiStreamChunk | null;
+      try {
+        parsed = JSON.parse(line) as OpenAiStreamChunk | null;
       } catch {
         yield { type: "error", message: `模型流里出现非 JSON 行：${line.slice(0, 120)}`, retryable: true };
         return;
       }
-      if (parsed.usage !== undefined) {
+      // 各家对"这一块没有这个字段"的写法不同：省略、null 都有，两种都要当作没有。
+      if (parsed?.error) {
+        yield streamError(parsed.error);
+        return;
+      }
+      if (parsed?.usage) {
+        const { prompt_tokens: input, completion_tokens: output } = parsed.usage;
         usage = {
-          ...(parsed.usage.prompt_tokens === undefined ? {} : { inputTokens: parsed.usage.prompt_tokens }),
-          ...(parsed.usage.completion_tokens === undefined
-            ? {}
-            : { outputTokens: parsed.usage.completion_tokens }),
+          ...(typeof input === "number" ? { inputTokens: input } : {}),
+          ...(typeof output === "number" ? { outputTokens: output } : {}),
         };
       }
-      const choice = parsed.choices?.[0];
-      if (choice === undefined) continue;
+      const choice = parsed?.choices?.[0];
+      if (!choice) continue;
+      if (choice.finish_reason) finish = choice.finish_reason;
       const delta = choice.delta;
-      if (delta?.content !== undefined && delta.content !== "") {
+      if (delta?.content) {
         produced += delta.content.length;
         if (produced > maxChars) {
           yield {
@@ -250,6 +280,22 @@ export class OpenAiCompatibleClient implements LlmClient {
       }
     }
 
+    if (request.signal?.aborted === true) return;
+    if (finish === "content_filter") {
+      yield { type: "error", message: "回复被模型服务的内容审核拦截", retryable: false };
+      return;
+    }
+    // 既没说为什么结束、也没有结束标记：连接断在了半路，已收到的内容和工具调用都不完整。
+    if (finish === "error" || (finish === null && !ended)) {
+      yield { type: "error", message: "模型服务的连接提前断开，回复不完整", retryable: true };
+      return;
+    }
+    const truncated = finish === "length";
+    if (truncated && pendingCalls.size > 0) {
+      yield { type: "error", message: "达到模型的输出上限，工具调用的参数不完整，没有执行", retryable: false };
+      return;
+    }
+
     for (const [index, call] of [...pendingCalls.entries()].sort((left, right) => left[0] - right[0])) {
       yield {
         type: "tool-call",
@@ -260,22 +306,47 @@ export class OpenAiCompatibleClient implements LlmClient {
         },
       };
     }
-    yield usage === undefined ? { type: "done" } : { type: "done", usage };
+    yield { type: "done", ...(usage === undefined ? {} : { usage }), ...(truncated ? { truncated } : {}) };
   }
 }
 
+/** `Retry-After` 可以是秒数，也可以是日期。没给时，限流多等一会儿，别的交给调用方。 */
+function retryAfter(response: Response): number | undefined {
+  const header = response.headers.get("retry-after")?.trim() ?? "";
+  const ms = /^\d+(\.\d+)?$/.test(header) ? Number(header) * 1_000 : Date.parse(header) - Date.now();
+  if (Number.isFinite(ms)) return Math.max(0, Math.ceil(ms));
+  return response.status === 429 ? 5_000 : undefined;
+}
+
+/** 已经返回 200、流到一半才报的错误。 */
+function streamError(error: NonNullable<OpenAiStreamChunk["error"]>): LlmErrorChunk {
+  const detail = typeof error === "string" ? { message: error } : error;
+  const text = detail.message || JSON.stringify(error);
+  const status = Number(detail.code ?? Number.NaN);
+  const overflow = contextOverflow(400, `${String(detail.code ?? "")} ${text}`);
+  const retryable = overflow === null && (Number.isInteger(status) ? status === 429 || status >= 500 : !/invalid|auth|quota|permission/i.test(`${String(detail.code ?? "")} ${detail.type ?? ""}`));
+  return {
+    type: "error",
+    message: `模型服务中途报错：${text.slice(0, 300)}`,
+    retryable,
+    ...(overflow === null ? {} : { overflow }),
+  };
+}
+
 interface OpenAiStreamChunk {
-  readonly usage?: { readonly prompt_tokens?: number; readonly completion_tokens?: number };
+  readonly error?: string | { readonly message?: string | null; readonly code?: string | number | null; readonly type?: string | null } | null;
+  readonly usage?: { readonly prompt_tokens?: number | null; readonly completion_tokens?: number | null } | null;
   readonly choices?: ReadonlyArray<{
+    readonly finish_reason?: string | null;
     readonly delta?: {
-      readonly content?: string;
+      readonly content?: string | null;
       readonly tool_calls?: ReadonlyArray<{
-        readonly index?: number;
-        readonly id?: string;
-        readonly function?: { readonly name?: string; readonly arguments?: string };
-      }>;
-    };
-  }>;
+        readonly index?: number | null;
+        readonly id?: string | null;
+        readonly function?: { readonly name?: string | null; readonly arguments?: string | null } | null;
+      }> | null;
+    } | null;
+  }> | null;
 }
 
 function toOpenAiMessage(message: ChatMessage): Record<string, unknown> {

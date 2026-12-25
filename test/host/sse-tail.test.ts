@@ -48,13 +48,13 @@ function textOf(chunks: readonly LlmChunk[]): string {
   return chunks.map((chunk) => (chunk.type === "text" ? chunk.text : "")).join("");
 }
 
-function payload(content: string): string {
-  return JSON.stringify({ choices: [{ delta: { content } }] });
+function payload(content: string, finish: string | null = null): string {
+  return JSON.stringify({ choices: [{ delta: { content }, finish_reason: finish }] });
 }
 
 describe("SSE Stream Tail Handling", () => {
   it("processes final frame cleanly even when missing trailing newline", async () => {
-    const text = `data:${payload("A")}\n\ndata:${payload("B")}\n\ndata:${payload("C")}`;
+    const text = `data:${payload("A")}\n\ndata:${payload("B")}\n\ndata:${payload("C", "stop")}`;
     const chunks = await collect(text);
     expect(textOf(chunks)).toBe("ABC");
     // 正常收尾，不多产出。

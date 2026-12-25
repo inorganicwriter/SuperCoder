@@ -2,7 +2,7 @@
  * 消息渲染：Markdown + LaTeX 公式。
  *
  * 安全：markdown-it 关闭 html（模型输出里的 HTML 标签按纯文本显示，不会执行），
- * 链接由 markdown-it 自带的 validateLink 过滤（拦掉 javascript: 等）。
+ * 链接只放行网页和邮件地址，其余只显示文字。
  * 公式：自写一个小插件交给 KaTeX，支持 $…$、$$…$$、\(…\)、\[…\]；代码块与行内代码里的 $ 不受影响。
  * KaTeX 出错时（公式写错）原样显示源码，不抛异常。
  */
@@ -105,9 +105,26 @@ function mathPlugin(md: MarkdownIt): void {
 
 const md = new MarkdownIt({ html: false, linkify: true, breaks: true, typographer: false }).use(mathPlugin);
 
+/**
+ * 只有网页和邮件地址能点。其他协议（ms-msdt:、search-ms: 等）会唤起本机程序，
+ * 相对路径会让应用窗口自己跳走，都只显示文字。
+ */
+const OPENABLE = /^(?:https?|mailto):/i;
+md.core.ruler.push("openable_links", (state) => {
+  for (const block of state.tokens) {
+    let hiding = false;
+    for (const token of block.children ?? []) {
+      if (token.type === "link_open") hiding = !OPENABLE.test(token.attrGet("href") ?? "");
+      if (hiding && (token.type === "link_open" || token.type === "link_close")) token.hidden = true;
+      if (token.type === "link_close") hiding = false;
+    }
+  }
+});
+
 // 链接一律新窗口打开，不在应用窗口里跳走。
 const defaultLinkOpen = md.renderer.rules["link_open"] ?? ((tokens, index, options, _env, self) => self.renderToken(tokens, index, options));
 md.renderer.rules["link_open"] = (tokens, index, options, env, self) => {
+  if (tokens[index]?.hidden === true) return "";
   tokens[index]?.attrSet("target", "_blank");
   tokens[index]?.attrSet("rel", "noreferrer noopener");
   return defaultLinkOpen(tokens, index, options, env, self);

@@ -31,7 +31,9 @@ export function seedModel(settings: SettingsStore, profile: ModelProfile = TEST_
 export function fakeModelFetch(answer: string = FAKE_ANSWER): typeof fetch {
   const frame = (payload: unknown): string => `data:${JSON.stringify(payload)}\n\n`;
   const body =
-    frame({ choices: [{ delta: { content: answer } }] }) +
+    frame({ choices: [{ index: 0, delta: { role: "assistant", content: null }, finish_reason: null }], usage: null }) +
+    frame({ choices: [{ index: 0, delta: { content: answer }, finish_reason: null }], usage: null }) +
+    frame({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }], usage: null }) +
     frame({ choices: [], usage: { prompt_tokens: 3, completion_tokens: 6 } }) +
     "data: [DONE]\n\n";
   return (async (): Promise<Response> =>

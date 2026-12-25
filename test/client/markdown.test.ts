@@ -28,6 +28,17 @@ describe("Markdown Rendering", () => {
     expect(html).toContain('target="_blank"');
   });
 
+  it("makes only web and mail links clickable, and keeps the text of the others", () => {
+    for (const target of ["ms-msdt:/id", "search-ms:query=a", "vscode://file/x", "//evil.example/x", "src/login.ts", "#top"]) {
+      const html = renderMarkdown(`看 [**这里**](<${target}>) 吧`);
+      expect(html).not.toContain("<a");
+      expect(html).not.toContain("</a>");
+      expect(html).toContain("看 <strong>这里</strong> 吧");
+    }
+    expect(renderMarkdown("[a](src/a.ts) [b](https://b.example)")).toMatch(/^<p>a <a href="https:\/\/b\.example"[^>]*>b<\/a><\/p>/);
+    expect(renderMarkdown("写信给 me@example.com")).toContain('href="mailto:me@example.com"');
+  });
+
   it("delegates inline and block math formulas to KaTeX", () => {
     expect(renderMarkdown("质能方程 $E=mc^2$ 成立")).toContain('class="katex"');
     expect(renderMarkdown("另一种写法 \\(a^2+b^2\\)")).toContain('class="katex"');
