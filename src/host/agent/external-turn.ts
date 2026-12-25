@@ -81,48 +81,54 @@ function mergeLoopbackNoProxy(
   return out;
 }
 
-function formatRecentHistory(
-  events: readonly SessionEvent[],
-  rewind: { readonly toSeq: number; readonly seq: number } | null,
-  beforeSeq: number,
-  afterSeq = 0,
-  maxChars = 10_000,
-): string {
-  const lines: string[] = [];
-  for (const event of events) {
-    if (event.seq <= afterSeq || event.seq >= beforeSeq || !inRewindWindow(event.seq, rewind)) continue;
-    if (event.type === "user/message") {
-      lines.push(`User: ${event.text}`);
-    } else if (event.type === "assistant/message" && event.text.trim() !== "") {
-      lines.push(`Assistant: ${event.text}`);
-    }
-  }
-  if (lines.length === 0) return "";
-  const kept: string[] = [];
-  let total = 0;
-  for (let i = lines.length - 1; i >= 0; i -= 1) {
-    const line = lines[i]!;
-    if (total + line.length > maxChars && kept.length > 0) break;
-    kept.unshift(line);
-    total += line.length + 1;
-  }
-  return kept.join("\n\n");
-}
+/** 交给外部主导者的对话原文上限（摘要另算）。走标准输入或协议消息，不受命令行长度限制。 */
+const HISTORY_CHARS = 40_000;
+/** 单条上限：一次粘贴的大段内容不能把其他消息都挤掉。 */
+const HISTORY_ITEM_CHARS = 8_000;
 
 /**
- * 续用原生会话时，它没经历过的那段对话：中途换过主导者，或上一轮没有正常结束。
- * 这段里已经被压缩过的部分用摘要代替。没有错过任何内容时返回空串。
+ * 外部主导者没经历过的那段对话（`afterSeq` 之后、`beforeSeq` 之前）：
+ * 新接手时是从头开始，续用原生会话时是它上次回复之后。没有内容时返回空串。
+ *
+ * 已被压缩过的部分用摘要代替。放不下时省略中间较早的，但保留最初的要求，并写明省略了多少。
  */
-function missedSince(
+export function conversationSince(
   events: readonly SessionEvent[],
   rewind: { readonly toSeq: number; readonly seq: number } | null,
   afterSeq: number,
   beforeSeq: number,
 ): string {
-  const summary = activeSummary(events, rewind);
-  const covered = summary !== null && summary.throughSeq > afterSeq ? summary : null;
-  const recent = formatRecentHistory(events, rewind, beforeSeq, covered?.throughSeq ?? afterSeq);
-  return [covered === null ? "" : `Summary of the earlier part:\n${covered.text}`, recent].filter((part) => part !== "").join("\n\n");
+  const active = activeSummary(events, rewind);
+  const summary = active !== null && active.throughSeq > afterSeq ? active : null;
+  const from = summary?.throughSeq ?? afterSeq;
+  const items: Array<{ readonly user: boolean; readonly text: string }> = [];
+  for (const event of events) {
+    if (event.seq <= from || event.seq >= beforeSeq || !inRewindWindow(event.seq, rewind)) continue;
+    if (event.type === "user/message") items.push({ user: true, text: `User: ${clipItem(event.text)}` });
+    else if (event.type === "assistant/message" && event.text.trim() !== "") items.push({ user: false, text: `Assistant: ${clipItem(event.text)}` });
+  }
+
+  let start = items.length;
+  let used = 0;
+  while (start > 0 && used + items[start - 1]!.text.length <= HISTORY_CHARS) {
+    start -= 1;
+    used += items[start]!.text.length;
+  }
+  const parts = summary === null ? [] : [`Summary of the earlier part:\n${summary.text}`];
+  // 有摘要时最初的要求已经在摘要里。
+  const first = summary === null ? items.findIndex((item) => item.user) : -1;
+  const keepFirst = first >= 0 && first < start;
+  if (keepFirst) parts.push(items[first]!.text);
+  const omitted = start - (keepFirst ? 1 : 0);
+  if (omitted > 0) parts.push(`[${String(omitted)} earlier messages omitted; ask the user if something from them is needed]`);
+  return [...parts, ...items.slice(start).map((item) => item.text)].join("\n\n");
+}
+
+/** 保留首尾：开头是要求，结尾多半是结论。 */
+function clipItem(text: string): string {
+  if (text.length <= HISTORY_ITEM_CHARS) return text;
+  const half = HISTORY_ITEM_CHARS / 2;
+  return `${text.slice(0, half)}\n[${String(text.length - HISTORY_ITEM_CHARS)} characters omitted]\n${text.slice(-half)}`;
 }
 
 function buildFreshSuperagentInstruction(input: {
@@ -143,7 +149,7 @@ function buildFreshSuperagentInstruction(input: {
     sections.push(`Workspace shared context:\n${input.shared}`);
   }
   if (input.history.trim() !== "") {
-    sections.push(`Earlier conversation summary:\n${input.history}`);
+    sections.push(`Earlier conversation:\n${input.history}`);
   }
   sections.push(`User request:\n${input.userText}`);
   return sections.join("\n\n");
@@ -254,7 +260,7 @@ export class ExternalTurnRunner {
         model: selectedModel ?? resolved.provider.id,
       });
       const shared = this.deps.sharedContext?.(session) ?? "";
-      const history = formatRecentHistory(session.allEvents(), rewind, userMsg.seq);
+      const history = conversationSince(session.allEvents(), rewind, 0, userMsg.seq);
       const freshInstruction = buildFreshSuperagentInstruction({
         system,
         superagentId: agentId,
@@ -330,7 +336,7 @@ export class ExternalTurnRunner {
       }
 
       // 正常接着聊时只发用户这句话；错过了一段就先补上，免得它按旧情况继续。
-      const missed = savedThread === null ? "" : missedSince(session.allEvents(), rewind, savedThread.atSeq, userMsg.seq);
+      const missed = savedThread === null ? "" : conversationSince(session.allEvents(), rewind, savedThread.atSeq, userMsg.seq);
       const resumeInstruction =
         missed === ""
           ? ""

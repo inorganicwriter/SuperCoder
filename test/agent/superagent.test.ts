@@ -338,6 +338,7 @@ describe("External Agent as Superagent", () => {
     const turn3 = hub.send({ session, text: "重新开始一个方案", attachments: [] });
     expect(await hub.waitTurn(turn3.turnId)).toBe("completed");
     expect(receivedRequests[2]?.resumeSessionId).toBeUndefined();
+    expect(receivedRequests[2]?.instruction).toMatch(/Earlier conversation:\nUser: 先分析工作区\n\nUser request:\n重新开始一个方案$/);
   });
 
   it("injects ephemeral MCP config into ClaudeCodeProvider and mcpServers into AcpProvider", async () => {
